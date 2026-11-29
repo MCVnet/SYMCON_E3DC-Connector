@@ -645,6 +645,10 @@
           "confirm": "Sperrzeit für den ausgewählten Wochentag ändern?"
         }
       ]
+    },
+    {
+      "type": "Label",
+      "caption": "Autor des Moduls – Matthias Vogel"
     }
   ],
   "status": [
