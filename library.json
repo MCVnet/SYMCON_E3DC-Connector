@@ -2,11 +2,11 @@
   "id": "{03DA20C7-DC53-43C7-89F7-BCED0AE4BCC1}",
   "name": "E3/DC Connector",
   "author": "Matthias Vogel",
-  "url": "",
+  "url": "https://github.com/MCVnet/SYMCON_E3DC-Connector",
   "compatibility": {
     "version": "9.0"
   },
   "version": "1.0.0",
-  "build": 32,
-  "date": 0
+  "build": 33,
+  "date": 1795965351
 }
