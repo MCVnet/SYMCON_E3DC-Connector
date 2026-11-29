@@ -7,7 +7,7 @@ Der E3/DC Connector bindet ein einzelnes Hauskraftwerk oder eine E3/DC-Farm mit 
 - IP-Symcon ab **9.0** und ein vom Symcon-Server erreichbares E3/DC-Gerät mit lokalem RSCP.
 - Ein für RSCP berechtigtes Konto und der am Gerät eingestellte RSCP-Verschlüsselungsschlüssel. Das Benutzerpasswort und der Verschlüsselungsschlüssel sind getrennte Werte.
 - Für die native IPSView-Ansicht ein eingerichteter IPSView Designer. Die Vorlage verwendet Steuerelemente und ein Datenformat von **IPSView 6.5**.
-- Die vom Gerät gelieferten Daten und erlaubten Schreibbefehle hängen von Modell, Firmware, Betriebsart und Benutzerrechten ab. Die Entwicklung und Live-Prüfung erfolgten an einer Farm aus zwei E3/DC one. Weitere Modelle können einen anderen Funktionsumfang liefern.
+- Die vom Gerät gelieferten Daten und erlaubten Schreibbefehle hängen von Modell, Firmware, Betriebsart und Benutzerrechten ab. Das E3/DC one wurde mit dem Connector erfolgreich im Einzelbetrieb und in einer Farm mit zwei E3/DC one getestet. Weitere Modelle können einen anderen Funktionsumfang liefern.
 
 ## Installation und Einrichtung
 
