@@ -21,7 +21,7 @@ Der E3/DC Connector bindet ein einzelnes Hauskraftwerk oder eine E3/DC-Farm mit 
 
 **Betriebsart → Einzelgerät (Standalone)** wählen und unter **Hauptgerät oder Farmcontroller (IP)** die Geräte-IP eingeben. Das Gerät wird über den Einzelgeräte-Port abgefragt, standardmäßig **5033**. Farmgeräte- und Farmcontroller-Einstellungen werden in dieser Betriebsart ignoriert. Wenn das Konto `local.user` am Einzelgerät abgewiesen wird, können die vom Gerät unterstützten Zugangsdaten in der gemeinsamen **RSCP-Anmeldung** eingetragen werden.
 
-Bei der LAN-Suche wird in dieser Betriebsart nur der Einzelgeräte-Port geprüft. Wenn mehrere Geräte gefunden werden, die gewünschte IP vorgeben. Der Objektbaum zeigt unter **Einzelgeräte → Hauptgerät** die passenden Variablen und die Visualisierung.
+Bei der LAN-Suche wird in dieser Betriebsart nur der Einzelgeräte-Port geprüft. Wenn mehrere Geräte gefunden werden, die gewünschte IP vorgeben. Die Variablen für das Einzelgerät und den Energiefluss erscheinen direkt unter der Instanz.
 
 ### Farm
 
@@ -39,10 +39,12 @@ Die Verbindung zum Farmmaster auf Port 5033 ist optional. Unter **RSCP-Zugangsda
 
 ## Messwerte und Objektbaum
 
-- **Farmbetrieb** enthält die Live-Bilanz, den Farmcontroller, die Einzelgeräte der Farm und die Visualisierung. Für die Farm-Gesamtleistung verwendet der Connector die Werte des Farmcontrollers.
-- **Einzelgeräte** enthält im Standalone-Betrieb das Hauptgerät mit seiner Leistung, dem Speicher und der Visualisierung.
-- **Zubehör und Messpunkte** enthält per RSCP erkannte Zähler, Wechselrichter und Wallboxen. Anzeigenamen und Sichtbarkeit sind in der Zubehörliste einstellbar. Ein eindeutiger Zusatzverbrauchszähler wird im Farmbetrieb für die Aufteilung des Verbrauchs verwendet. Er kann beispielsweise **Wärmepumpe** heißen.
-- **System und Diagnose** zeigt Betriebsart, Einrichtung und Verbindungszustand. Externe Systeme können über vorhandene numerische Symcon-Variablen in W oder kW eingebunden werden und stehen als eigene Messpunkte zur Verfügung.
+Der Connector legt seine Variablen direkt unter der Instanz ab. Beim Update versucht er, bestehende Modulvariablen und IPSView-Medien aus der bisherigen Ordnerstruktur mit ihren Objekt-IDs zu übernehmen. Archive und Referenzen bleiben bei erfolgreicher Übernahme erhalten. Bei einer Kennungskollision verbleibt das alte Objekt an seinem ursprünglichen Ort.
+
+- Im **Farmbetrieb** stehen die Live-Bilanz und die Messwerte der konfigurierten Farmgeräte zur Verfügung. Die Farm-Gesamtleistung stammt vom Farmcontroller.
+- Im **Einzelbetrieb** stehen die Messwerte des Hauptgeräts mit Leistung und Speicher zur Verfügung.
+- Der Connector veröffentlicht Messwerte per RSCP erkannter Zähler, Wechselrichter und Wallboxen mit dem jeweiligen Gerätenamen als Präfix. Anzeigenamen und Sichtbarkeit sind in der Zubehörliste einstellbar. Ein eindeutiger Zusatzverbrauchszähler wird im Farmbetrieb für die Aufteilung des Verbrauchs verwendet. Er kann beispielsweise **Wärmepumpe** heißen.
+- Statusvariablen zeigen Betriebsart, Einrichtung und Verbindungszustand. Externe Systeme können über vorhandene numerische Symcon-Variablen in W oder kW eingebunden werden und stehen als eigene Messpunkte zur Verfügung.
 
 Unter **Zusätzliche Variablen** lassen sich **Tageswerte und Solarprognose**, **Gerätedetails, Phasenwerte und RSCP-Rohdaten** sowie **erweiterte Verbindungsdiagnose** einzeln aktivieren. Bei Neuinstallation sind diese Optionen aus. Wenn eine Option deaktiviert oder die Betriebsart gewechselt wird, erhält der Connector bestehende Objekte und deren Archive. Ausgeblendete Objekte können in der Verwaltungskonsole je nach Filter weiter sichtbar sein.
 
@@ -62,7 +64,7 @@ Der Farm-Ladezustand stammt nach Möglichkeit vom Farmcontroller. Fehlt er, kann
 
 ### Symcon-Kachelvisualisierung
 
-Im Ordner **Visualisierung** liegt die Webinhalt-Variable **Energiefluss**. Sie kann als eigene Kachel in Symcon platziert oder über einen Link in eine bestehende Visualisierung eingebunden werden. Die Ansicht zeigt PV, Netzleistung, Batterie und Ladezustand, Wallbox, Verbrauch und Momentanautarkie. In der Farm kann ein erkannter Zusatzverbrauchszähler wie eine Wärmepumpe separat erscheinen. Animierte Leitungen zeigen die Flussrichtung. Die Kachel zeichnet sich bei veränderten Anzeigen neu.
+Die Webinhalt-Variable **Energiefluss** liegt direkt unter der Instanz. Sie kann als eigene Kachel in Symcon platziert oder über einen Link in eine bestehende Visualisierung eingebunden werden. Die Ansicht zeigt PV, Netzleistung, Batterie und Ladezustand, Wallbox, Verbrauch und Momentanautarkie. In der Farm kann ein erkannter Zusatzverbrauchszähler wie eine Wärmepumpe separat erscheinen. Animierte Leitungen zeigen die Flussrichtung. Die Kachel zeichnet sich bei veränderten Anzeigen neu.
 
 Unter **Visualisierung → Farbschema** stehen **Hell**, **Dunkel** und **Automatisch** zur Wahl. Eigene CSS-Regeln überschreiben die Standardwerte. Verwende `.e3dc-flow`, um die Regeln auf die Energiefluss-Kachel zu begrenzen.
 
@@ -80,7 +82,7 @@ Unter **Visualisierung → Farbschema** stehen **Hell**, **Dunkel** und **Automa
 
 ### IPSView
 
-Unter **Visualisierung → IPSView → IPSView Energiefluss anlegen** lässt sich eine separate, bearbeitbare View erstellen. Der Connector ordnet die Variablen der aktiven Betriebsart zu und legt das Medienobjekt unter **Visualisierung** ab. Die Darstellung nutzt native IPSView-Wertfelder, Formen und Energiefluss-Linien. Ein erneuter Klick verwendet die vorhandene View. Bei einem späteren Wechsel der Betriebsart kann für die neue Betriebsart eine eigene View angelegt werden.
+Unter **Visualisierung → IPSView → IPSView Energiefluss anlegen** lässt sich eine separate, bearbeitbare View erstellen. Der Connector ordnet die Variablen der aktiven Betriebsart zu und legt das Medienobjekt direkt unter der Instanz ab. Die Darstellung nutzt native IPSView-Wertfelder, Formen und Energiefluss-Linien. Ein erneuter Klick verwendet die vorhandene View. Bei einem späteren Wechsel der Betriebsart kann für die neue Betriebsart eine eigene View angelegt werden.
 
 ## Lokale Steuerung und Skriptfunktionen
 

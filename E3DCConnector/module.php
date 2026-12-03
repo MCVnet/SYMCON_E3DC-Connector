@@ -104,75 +104,90 @@ class E3DCConnector extends IPSModule
         $this->RegisterTimer('PollTimer', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCF_Poll($_IPS["TARGET"]); }');
         $this->RegisterTimer('RscpDetailsTimer', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCF_PollRscpDetails($_IPS["TARGET"]); }');
         $this->RegisterTimer('InitialPollTimer', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCF_RunInitialPoll($_IPS["TARGET"]); }');
-
-        $this->maintainGroupedVariables();
     }
 
-    // Look in the active layout first so a mode change can restore objects and their archives.
-    private function findModuleCategory(int $instance, string $ident): int|false
+    // Migrate only known legacy module branches. Moving existing objects preserves IDs
+    // and archive bindings. Leave folders with unrelated children untouched.
+    private function migrateLegacyLayout(): void
     {
-        $archive = @IPS_GetObjectIDByIdent('E3DCInactive' . $instance, 0);
-        $parents = [$instance];
-        if ($archive !== false && IPS_CategoryExists($archive)) {
-            $parents[] = $archive;
+        $roots = ['CategoryFarm', 'CategoryRscpDetails', 'CategorySystem', 'CategoryAccessories',
+            'CategoryExternalSystems', 'FarmController', 'Device1', 'Device2'];
+        foreach (array_keys(self::GROUPS) as $group) {
+            $roots[] = 'E3DCGroup' . $group;
         }
-        foreach ($parents as $parent) {
-            $id = $this->findLayoutCategory($parent, $ident);
-            if ($id !== false) {
-                return $id;
+        foreach ($roots as $ident) {
+            $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($id !== false && IPS_CategoryExists($id)) {
+                $this->migrateLegacyCategory($id, []);
             }
         }
-        return false;
+        $oldRoot = @IPS_GetObjectIDByIdent('E3DCInactive' . $this->InstanceID, 0);
+        if ($oldRoot !== false && IPS_CategoryExists($oldRoot)) {
+            $this->migrateLegacyCategory($oldRoot, []);
+        }
     }
 
-    private function findLayoutCategory(int $parent, string $ident): int|false
+    private function migrateLegacyCategory(int $category, array $path): void
     {
-        $id = @IPS_GetObjectIDByIdent($ident, $parent);
-        if ($id !== false && IPS_CategoryExists($id)) {
-            return $id;
-        }
-        foreach (['CategoryFarm', 'CategoryRscpDetails', 'CategorySystem', 'Device1', 'Device2'] as $branch) {
-            $child = @IPS_GetObjectIDByIdent($branch, $parent);
-            if ($child !== false && IPS_CategoryExists($child)) {
-                $id = $this->findLayoutCategory($child, $ident);
-                if ($id !== false) {
-                    return $id;
+        $key = IPS_GetObject($category)['ObjectIdent'];
+        $path[] = $key;
+        foreach (IPS_GetChildrenIDs($category) as $id) {
+            if (IPS_CategoryExists($id)) {
+                $this->migrateLegacyCategory($id, $path);
+                continue;
+            }
+            $ident = IPS_GetObject($id)['ObjectIdent'];
+            if (IPS_VariableExists($id) && $ident !== '') {
+                $prefix = $this->legacyVariablePrefix($path);
+                if ($prefix !== null) {
+                    $target = $this->flatIdent($prefix, $ident);
+                    if ($this->moveLegacyObject($id, $target) && $prefix !== '') {
+                        IPS_SetName($id, IPS_GetName($category) . ' – ' . IPS_GetName($id));
+                    }
                 }
+            } elseif (IPS_MediaExists($id) && in_array($ident, ['IpsViewEnergyFlowFarm', 'IpsViewEnergyFlowSingle'], true)) {
+                $this->moveLegacyObject($id, $ident);
             }
         }
-        return false;
+        if (IPS_GetChildrenIDs($category) === []) {
+            IPS_DeleteCategory($category);
+        }
     }
 
-    private function inactiveCategory(): int
+    private function legacyVariablePrefix(array $path): ?string
     {
-        $archive = $this->accessoryCategory(0, 'E3DCInactive' . $this->InstanceID,
-            'E3/DC Connector – inaktive Messwerte (' . $this->InstanceID . ')');
-        IPS_SetHidden($archive, true);
-        return $archive;
+        $last = end($path);
+        if ($last === 'CategoryRscpEnergy') {
+            return 'RscpEnergy';
+        }
+        if (in_array($last, array_map(static fn ($group) => 'E3DCGroup' . $group, array_keys(self::GROUPS)), true)) {
+            return '';
+        }
+        foreach (['CategoryAccessories' => 'Accessory', 'InactiveAccessories' => 'Accessory',
+            'CategoryExternalSystems' => 'External', 'FarmController' => 'DetailFarm',
+            'Device1' => 'DetailMain', 'Device2' => 'DetailSecond'] as $branch => $prefix) {
+            $index = array_search($branch, $path, true);
+            if ($index !== false && isset($path[$index + 1])) {
+                return implode('_', array_merge([$prefix], array_slice($path, $index + 1)));
+            }
+        }
+        return null;
     }
 
-    private function placeLayoutCategory(int $category, int|false $parent): void
+    private function moveLegacyObject(int $id, string $ident): bool
     {
-        $destination = $parent !== false ? $parent : $this->inactiveCategory();
-        if (IPS_GetParent($category) !== $destination) {
-            IPS_SetParent($category, $destination);
+        if (@IPS_GetObjectIDByIdent($ident, $this->InstanceID) !== false) {
+            return false;
         }
-        IPS_SetHidden($category, $parent === false);
-    }
-
-    private function structureCategory(string $ident, string $name, int $parent): int
-    {
-        $id = $this->findModuleCategory($this->InstanceID, $ident);
-        if ($id === false) {
-            return $this->accessoryCategory($parent, $ident, $name);
+        $previous = IPS_GetObject($id)['ObjectIdent'];
+        if (!IPS_SetIdent($id, $ident)) {
+            return false;
         }
-        if (IPS_GetParent($id) !== $parent) {
-            IPS_SetParent($id, $parent);
+        if (!IPS_SetParent($id, $this->InstanceID)) {
+            IPS_SetIdent($id, $previous);
+            return false;
         }
-        if (IPS_GetName($id) !== $name) {
-            IPS_SetName($id, $name);
-        }
-        return $id;
+        return true;
     }
 
     private function maintainGroupedVariables(): void
@@ -273,6 +288,7 @@ class E3DCConnector extends IPSModule
         ], true)) {
             IPS_SetName($this->InstanceID, 'E3/DC Connector');
         }
+        $this->migrateLegacyLayout();
         $this->maintainGroupedVariables();
         foreach (self::OBSOLETE_MODBUS as $ident) {
             $variable = $this->findGroupedVariable($ident, $this->InstanceID);
@@ -428,46 +444,31 @@ class E3DCConnector extends IPSModule
 
     private function updateOptionalVisibility(): void
     {
+        foreach ($this->flatVariables() as $ident => $id) {
+            if (preg_match('/^Accessory_([^_]+)_(.+)$/D', $ident, $parts)) {
+                $settings = $this->accessorySettings() ?? [];
+                IPS_SetHidden($id, !$this->accessoryMatchesMode($parts[1], $this->isFarmMode())
+                    || !($settings[$parts[1]]['Visible'] ?? true)
+                    || (in_array($parts[2], ['PowerL1', 'PowerL2', 'PowerL3', 'RscpSnapshot'], true)
+                        && !$this->ReadPropertyBoolean('ExposeDeviceDetails')));
+            } elseif (str_starts_with($ident, 'Detail')) {
+                $farm = $this->isFarmMode();
+                $available = str_starts_with($ident, 'DetailFarm_') ? $farm
+                    : (str_starts_with($ident, 'DetailSecond_') ? $farm && $this->hasFarmPeer()
+                        : !$farm || $this->hasMasterPortalLogin());
+                IPS_SetHidden($id, !$available || !$this->ReadPropertyBoolean('ExposeDeviceDetails'));
+            } elseif (str_starts_with($ident, 'RscpEnergy_')) {
+                IPS_SetHidden($id, !$this->ReadPropertyBoolean('ExposeDailyValues'));
+            }
+        }
         foreach (self::GROUPS as $group => [, $idents]) {
             if ($group === 'Daily') {
                 $idents = array_merge($idents, array_keys(self::DAILY));
             }
             foreach ($idents as $ident) {
-                if (in_array($ident, self::OBSOLETE_MODBUS, true)
-                    || in_array($ident, ['LanSetupStatus', 'DataStatus', 'OperatingModeStatus'], true)) {
-                    continue;
-                }
-                $variable = $this->findGroupedVariable($ident, $this->InstanceID);
-                if ($variable !== false) {
-                    IPS_SetHidden($variable, !$this->optionalVariableEnabled($ident, $group));
-                }
-            }
-        }
-        $details = $this->ReadPropertyBoolean('ExposeDeviceDetails');
-        $deviceRoot = $this->findModuleCategory($this->InstanceID, 'CategoryRscpDetails');
-        $farmRoot = $this->findModuleCategory($this->InstanceID, 'CategoryFarm');
-        foreach ([
-            $deviceRoot !== false ? @IPS_GetObjectIDByIdent('Device1', $deviceRoot) : false,
-            $deviceRoot !== false ? @IPS_GetObjectIDByIdent('Device2', $deviceRoot) : false,
-            $farmRoot !== false ? @IPS_GetObjectIDByIdent('FarmController', $farmRoot) : false
-        ] as $device) {
-            if ($device === false || !IPS_CategoryExists($device)) {
-                continue;
-            }
-            foreach (IPS_GetChildrenIDs($device) as $item) {
-                if (IPS_CategoryExists($item) && preg_match('/^(INFO|EMS|BAT|DCDC|PM|PVI|WB)[0-9]+$/D', IPS_GetObject($item)['ObjectIdent'])) {
-                    IPS_SetHidden($item, !$details);
-                }
-            }
-        }
-        $accessories = $this->findModuleCategory($this->InstanceID, 'CategoryAccessories');
-        if ($accessories !== false) {
-            foreach (IPS_GetChildrenIDs($accessories) as $category) {
-                foreach (['PowerL1', 'PowerL2', 'PowerL3', 'RscpSnapshot'] as $ident) {
-                    $variable = @IPS_GetObjectIDByIdent($ident, $category);
-                    if ($variable !== false && IPS_VariableExists($variable)) {
-                        IPS_SetHidden($variable, !$details);
-                    }
+                $id = $this->findGroupedVariable($ident, $this->InstanceID);
+                if ($id !== false) {
+                    IPS_SetHidden($id, !$this->shouldCreateVariable($ident, 'E3DCGroup' . $group));
                 }
             }
         }
@@ -499,55 +500,17 @@ class E3DCConnector extends IPSModule
 
     private function maintainGroupedVariable(string $ident, string $name, string $profile, int $type): void
     {
-        [$groupIdent, $groupName, $position] = $this->variableLocation($ident);
-        if (!$this->shouldCreateVariable($ident, $groupIdent)) {
+        [$group, , $position] = $this->variableLocation($ident);
+        if (!$this->shouldCreateVariable($ident, $group)) {
             return;
         }
-        $category = $this->findModuleCategory($this->InstanceID, $groupIdent);
-        if ($category === false) {
-            $category = IPS_CreateCategory();
-            IPS_SetParent($category, $this->InstanceID);
-            IPS_SetIdent($category, $groupIdent);
-            IPS_SetName($category, $groupName);
-            IPS_SetPosition($category, array_search(substr($groupIdent, 9), array_keys(self::GROUPS), true) * 10);
-        }
-        if (!IPS_CategoryExists($category)) {
-            return;
-        }
-
-        $existing = @IPS_GetObjectIDByIdent($ident, $category);
-        if ($existing !== false && IPS_VariableExists($existing)) {
+        $position += array_search(substr($group, 9), array_keys(self::GROUPS), true) * 1000;
+        $existing = $this->findGroupedVariable($ident, $this->InstanceID);
+        if ($existing !== false) {
             $this->updateVariablePresentation($existing, $ident, $name, $position);
             return;
         }
-        $original = $this->findGroupedVariable($ident, $this->InstanceID);
-        if ($existing !== false) {
-            // Only remove links created by the previous layout for this original variable.
-            if ($original === false || !IPS_LinkExists($existing)
-                || IPS_GetLink($existing)['TargetID'] !== $original || !IPS_SetIdent($existing, '')) {
-                return;
-            }
-        }
-        if ($original !== false) {
-            if (IPS_SetParent($original, $category)) {
-                $this->updateVariablePresentation($original, $ident, $name, $position);
-                if ($existing !== false) {
-                    IPS_DeleteLink($existing);
-                }
-            } elseif ($existing !== false) {
-                IPS_SetIdent($existing, $ident);
-            }
-            return;
-        }
-
-        $variable = IPS_CreateVariable($type);
-        IPS_SetParent($variable, $category);
-        IPS_SetIdent($variable, $ident);
-        IPS_SetName($variable, $name);
-        IPS_SetPosition($variable, $position);
-        if ($profile !== '') {
-            IPS_SetVariableCustomProfile($variable, $profile);
-        }
+        $this->MaintainVariable($ident, $name, $type, $profile, $position, true);
     }
 
     private function updateVariablePresentation(int $id, string $ident, string $name, int $position): void
@@ -562,30 +525,8 @@ class E3DCConnector extends IPSModule
 
     private function findGroupedVariable(string $ident, int $instance): int|false
     {
-        [$groupIdent] = $this->variableLocation($ident);
-        $category = $this->findModuleCategory($instance, $groupIdent);
-        if ($category !== false && IPS_CategoryExists($category)) {
-            $variable = @IPS_GetObjectIDByIdent($ident, $category);
-            if ($variable !== false && IPS_VariableExists($variable)) {
-                return $variable;
-            }
-        }
-        $variable = @IPS_GetObjectIDByIdent($ident, $instance);
-        if ($variable !== false && IPS_VariableExists($variable)) {
-            return $variable;
-        }
-        // Earlier releases may have placed the variable in another module category.
-        foreach (array_keys(self::GROUPS) as $group) {
-            $previous = $this->findModuleCategory($instance, 'E3DCGroup' . $group);
-            if ($previous === false || $previous === $category || !IPS_CategoryExists($previous)) {
-                continue;
-            }
-            $variable = @IPS_GetObjectIDByIdent($ident, $previous);
-            if ($variable !== false && IPS_VariableExists($variable)) {
-                return $variable;
-            }
-        }
-        return false;
+        $id = @IPS_GetObjectIDByIdent($ident, $instance);
+        return $id !== false && IPS_VariableExists($id) ? $id : false;
     }
 
     private function groupedVariableID(string $ident): int
@@ -640,112 +581,10 @@ class E3DCConnector extends IPSModule
             $status .= ' – weiteres Farmgerät fehlt';
         }
         $this->setGroupedValue('OperatingModeStatus', $status);
-        $farmRoot = $configured && $farm
-            ? $this->structureCategory('CategoryFarm', 'Farmbetrieb', $this->InstanceID) : false;
-        if ($farmRoot !== false) {
-            IPS_SetHidden($farmRoot, false);
-            IPS_SetPosition($farmRoot, 10);
-        }
-        $devices = $configured ? $this->deviceLayoutCategory() : false;
-        $main = $devices !== false && (!$farm || $this->hasMasterPortalLogin())
-            ? $this->structureCategory('Device1', $farm ? 'Farmmaster' : 'Hauptgerät', $devices) : false;
-        $peer = $devices !== false && $farm && $this->hasFarmPeer()
-            ? $this->structureCategory('Device2', 'Zweites Farmgerät', $devices) : false;
-        $system = $this->accessoryCategory($this->InstanceID, 'CategorySystem', 'System und Diagnose');
-        IPS_SetPosition($system, 30);
-        $positions = ['Farm' => 10, 'FarmStorage' => 15, 'Master' => 20, 'Storage' => 25,
-            'Second' => 30, 'SecondStorage' => 35, 'Wallbox' => 40, 'Daily' => 50,
-            'Identity' => 60, 'Visualization' => 80, 'Diagnostics' => 90];
-        foreach (self::GROUPS as $group => [$name, $idents]) {
-            $ident = 'E3DCGroup' . $group;
-            $parent = match ($group) {
-                'Farm', 'FarmStorage' => $farmRoot,
-                'Daily', 'Visualization' => $farm ? $farmRoot : $main,
-                'Diagnostics' => $system,
-                'Master', 'Storage', 'Identity', 'Wallbox' => $main,
-                'Second', 'SecondStorage' => $peer
-            };
-            $category = $this->findModuleCategory($this->InstanceID, $ident);
-            if ($parent === false) {
-                if ($group === 'Daily') {
-                    $idents = array_merge($idents, array_keys(self::DAILY));
-                }
-                foreach ($idents as $variableIdent) {
-                    $variable = @IPS_GetObjectIDByIdent($variableIdent, $this->InstanceID);
-                    if ($variable !== false && IPS_VariableExists($variable)) {
-                        $category = $category !== false ? $category
-                            : $this->accessoryCategory($this->inactiveCategory(), $ident, $name);
-                        if (@IPS_GetObjectIDByIdent($variableIdent, $category) === false) {
-                            IPS_SetParent($variable, $category);
-                        }
-                    }
-                }
-            }
-            if ($category !== false) {
-                $this->placeLayoutCategory($category, $parent);
-                if (($group === 'Daily' && !$this->ReadPropertyBoolean('ExposeDailyValues'))
-                    || ($group === 'Identity' && !$this->ReadPropertyBoolean('ExposeDeviceDetails'))) {
-                    IPS_SetHidden($category, true);
-                }
-                IPS_SetName($category, !$farm && $group === 'Master' ? 'Einzelgerät – Leistung und Verbrauch' : $name);
-                IPS_SetPosition($category, $positions[$group]);
-                if ($group === 'Visualization') {
-                    foreach (['IpsViewEnergyFlowFarm' => $farm, 'IpsViewEnergyFlowSingle' => !$farm] as $identifier => $visible) {
-                        $view = @IPS_GetObjectIDByIdent($identifier, $category);
-                        if ($view !== false && IPS_MediaExists($view)) {
-                            IPS_SetHidden($view, !$visible);
-                        }
-                    }
-                }
-            }
-        }
-        foreach ([
-            'Device1' => $main !== false ? $devices : false,
-            'Device2' => $peer !== false ? $devices : false,
-            'FarmController' => $farmRoot,
-            'CategoryRscpDetails' => $devices !== false ? IPS_GetParent($devices) : false,
-            'CategoryFarm' => $farmRoot !== false ? $this->InstanceID : false,
-            'CategoryAccessories' => $devices,
-            'CategoryExternalSystems' => $system
-        ] as $ident => $parent) {
-            $category = $this->findModuleCategory($this->InstanceID, $ident);
-            if ($category !== false) {
-                $this->placeLayoutCategory($category, $parent);
-            }
-        }
-        $this->updateAccessoryLayout($configured, $farm);
-    }
-
-    private function deviceLayoutCategory(): int
-    {
-        $farm = $this->isFarmMode();
-        $parent = $farm ? $this->structureCategory('CategoryFarm', 'Farmbetrieb', $this->InstanceID) : $this->InstanceID;
-        $devices = $this->structureCategory('CategoryRscpDetails', $farm ? 'Farmgeräte' : 'Einzelgeräte', $parent);
-        IPS_SetPosition($devices, $farm ? 70 : 20);
-        return $devices;
-    }
-
-    private function updateAccessoryLayout(bool $configured, bool $farm): void
-    {
-        $root = $this->findModuleCategory($this->InstanceID, 'CategoryAccessories');
-        if ($root === false || !$configured) {
-            return;
-        }
-        $archive = @IPS_GetObjectIDByIdent('E3DCInactive' . $this->InstanceID, 0);
-        $stored = $archive !== false ? @IPS_GetObjectIDByIdent('InactiveAccessories', $archive) : false;
-        foreach (IPS_GetChildrenIDs($root) as $id) {
-            $key = IPS_GetObject($id)['ObjectIdent'];
-            if (IPS_CategoryExists($id) && !$this->accessoryMatchesMode($key, $farm)) {
-                $stored = $stored !== false ? $stored
-                    : $this->accessoryCategory($this->inactiveCategory(), 'InactiveAccessories', 'Zubehör und Messpunkte');
-                IPS_SetParent($id, $stored);
-            }
-        }
-        if ($stored !== false) {
-            foreach (IPS_GetChildrenIDs($stored) as $id) {
-                if (IPS_CategoryExists($id) && $this->accessoryMatchesMode(IPS_GetObject($id)['ObjectIdent'], $farm)) {
-                    IPS_SetParent($id, $root);
-                }
+        foreach (['IpsViewEnergyFlowFarm' => $farm, 'IpsViewEnergyFlowSingle' => !$farm] as $ident => $active) {
+            $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($id !== false && IPS_MediaExists($id)) {
+                IPS_SetHidden($id, !$configured || !$active);
             }
         }
     }
@@ -773,19 +612,8 @@ class E3DCConnector extends IPSModule
             return;
         }
         $rows = $this->decodeJsonArray($configuration);
-        $root = $this->findModuleCategory($this->InstanceID, 'CategoryExternalSystems');
-        if (!is_array($rows) || $rows === []) {
-            if ($root !== false) {
-                IPS_SetHidden($root, true);
-            }
-            return;
-        }
-        $root = $this->structureCategory('CategoryExternalSystems', 'Externe Systeme',
-            $this->accessoryCategory($this->InstanceID, 'CategorySystem', 'System und Diagnose'));
-        IPS_SetPosition($root, 80);
-        IPS_SetHidden($root, false);
         $current = [];
-        foreach ($rows as $row) {
+        foreach ($rows ?? [] as $row) {
             if (!is_array($row)) {
                 continue;
             }
@@ -800,9 +628,8 @@ class E3DCConnector extends IPSModule
             }
             $value = $exists && $parent !== $this->InstanceID ? GetValue($source) : null;
             $name = trim((string) ($row['Name'] ?? ''));
-            $category = $this->accessoryCategory($root, 'Quelle' . $source, $name ?: ($exists ? IPS_GetName($source) : 'Quelle ' . $source));
-            $current[$source] = $category;
-            IPS_SetHidden($category, false);
+            $category = ['External_Quelle' . $source, $name ?: ($exists ? IPS_GetName($source) : 'Quelle ' . $source)];
+            $current[$source] = true;
             $this->publishAccessoryValue($category, 'Rolle', 'Rolle', match ($row['Role'] ?? '') {
                 'generation' => 'Erzeuger',
                 'consumption' => 'Verbraucher',
@@ -817,9 +644,9 @@ class E3DCConnector extends IPSModule
                 $this->publishAccessoryValue($category, 'Leistung', 'Leistung (W)', $watts);
             }
         }
-        foreach (IPS_GetChildrenIDs($root) as $category) {
-            if (!in_array($category, $current, true) && IPS_CategoryExists($category)) {
-                IPS_SetHidden($category, true);
+        foreach ($this->flatVariables('External_') as $ident => $id) {
+            if (preg_match('/^External_Quelle([0-9]+)_/D', $ident, $match) && !isset($current[(int) $match[1]])) {
+                IPS_SetHidden($id, true);
             }
         }
     }
@@ -1308,8 +1135,8 @@ PHP;
 
     private function installIpsViewEnergyFlow(): string
     {
-        $parent = $this->findModuleCategory($this->InstanceID, 'E3DCGroupVisualization');
-        if ($parent === false || !filter_var($this->ReadPropertyString('Host'), FILTER_VALIDATE_IP)) {
+        $parent = $this->InstanceID;
+        if (!filter_var($this->ReadPropertyString('Host'), FILTER_VALIDATE_IP)) {
             return 'Zuerst die Anlage in der Instanz konfigurieren.';
         }
         $farm = $this->isFarmMode();
@@ -1353,7 +1180,7 @@ PHP;
             }
             return 'Die IPSView konnte nicht gespeichert werden.';
         }
-        return 'IPSView „' . $name . '“ unter Visualisierung erstellt (Objekt-ID ' . $media . ').';
+        return 'IPSView „' . $name . '“ direkt unter der Instanz erstellt (Objekt-ID ' . $media . ').';
     }
 
     private function isIncompleteIpsView(int $media): bool
@@ -1633,7 +1460,6 @@ PHP;
 
     private function accessoryTableRows(): array
     {
-        $root = $this->findModuleCategory($this->InstanceID, 'CategoryAccessories');
         $rows = $this->accessorySettings() ?? [];
         $roles = [];
         $assignmentId = $this->findGroupedVariable('DetectedFarmDevices', $this->InstanceID);
@@ -1648,17 +1474,12 @@ PHP;
                 $roles[$prefix . $index] = $role;
             }
         }
-        foreach ($root !== false && IPS_CategoryExists($root) ? IPS_GetChildrenIDs($root) : [] as $category) {
-            if (!IPS_CategoryExists($category)) {
-                continue;
-            }
-            $key = IPS_GetObject($category)['ObjectIdent'];
-            $current = @IPS_GetObjectIDByIdent('Aktuell', $category);
+        foreach ($this->accessoryStatusVariables() as $key => $current) {
             $setting = $rows[$key] ?? [];
-            $roleId = @IPS_GetObjectIDByIdent('Role', $category);
+            $roleId = $this->findGroupedVariable('Accessory_' . $key . '_Role', $this->InstanceID);
             $rows[$key] = [
                 'Key' => $key,
-                'Name' => ($setting['Name'] ?? '') !== '' ? $setting['Name'] : IPS_GetName($category),
+                'Name' => ($setting['Name'] ?? '') !== '' ? $setting['Name'] : $this->accessoryDisplayName($current),
                 'Visible' => $setting['Visible'] ?? true,
                 'Role' => $roleId !== false && IPS_VariableExists($roleId) ? GetValue($roleId) : ($roles[$key] ?? ''),
                 'Current' => $current !== false && IPS_VariableExists($current) && GetValue($current)
@@ -1717,54 +1538,71 @@ PHP;
 
     private function markAccessoryDataStale(): void
     {
-        $root = $this->findModuleCategory($this->InstanceID, 'CategoryAccessories');
-        if ($root === false || !IPS_CategoryExists($root)) {
-            return;
-        }
-        foreach (IPS_GetChildrenIDs($root) as $category) {
-            if (!IPS_CategoryExists($category)) {
-                continue;
-            }
-            $status = @IPS_GetObjectIDByIdent('Aktuell', $category);
-            if ($status !== false && IPS_VariableExists($status)) {
-                SetValue($status, false);
-            }
+        foreach ($this->accessoryStatusVariables() as $id) {
+            SetValue($id, false);
         }
     }
 
-    private function accessoryCategory(int $parent, string $ident, string $name): int
+    private function accessoryStatusVariables(): array
     {
-        $category = @IPS_GetObjectIDByIdent($ident, $parent);
-        if ($category === false) {
-            $category = IPS_CreateCategory();
-            IPS_SetParent($category, $parent);
-            IPS_SetIdent($category, $ident);
+        $items = [];
+        foreach ($this->flatVariables('Accessory_') as $ident => $id) {
+            if (preg_match('/^Accessory_([^_]+)_Aktuell$/D', $ident, $match)
+                && $this->accessoryMatchesMode($match[1], $this->isFarmMode())) {
+                $items[$match[1]] = $id;
+            }
         }
-        if (IPS_GetName($category) !== $name) {
-            IPS_SetName($category, $name);
-        }
-        return $category;
+        return $items;
     }
 
-    private function publishAccessoryValue(int $parent, string $ident, string $name, mixed $value, string $profile = ''): void
+    private function accessoryDisplayName(int $status): string
     {
-        $variable = @IPS_GetObjectIDByIdent($ident, $parent);
+        return preg_replace('/ – Daten gelesen$/u', '', IPS_GetName($status));
+    }
+
+    private function flatVariables(string $prefix = ''): array
+    {
+        $variables = [];
+        foreach (IPS_GetChildrenIDs($this->InstanceID) as $id) {
+            if (IPS_VariableExists($id)) {
+                $ident = IPS_GetObject($id)['ObjectIdent'];
+                if (str_starts_with($ident, $prefix)) {
+                    $variables[$ident] = $id;
+                }
+            }
+        }
+        return $variables;
+    }
+
+    private function flatIdent(string $prefix, string $ident): string
+    {
+        if (str_starts_with($prefix, 'Detail')) {
+            return substr($prefix, 0, strpos($prefix, '_')) . '_' . sha1($prefix . '/' . $ident);
+        }
+        return $prefix === '' ? $ident : $prefix . '_' . $ident;
+    }
+
+    private function publishAccessoryValue(array $scope, string $ident, string $name, mixed $value, string $profile = ''): void
+    {
+        [$prefix, $label] = $scope;
+        $key = $this->flatIdent($prefix, $ident);
+        $name = $label . ' – ' . $name;
+        $type = match (gettype($value)) {
+            'boolean' => VARIABLETYPE_BOOLEAN,
+            'integer' => VARIABLETYPE_INTEGER,
+            'double' => VARIABLETYPE_FLOAT,
+            default => VARIABLETYPE_STRING
+        };
+        $variable = $this->findGroupedVariable($key, $this->InstanceID);
         if ($variable === false) {
-            $type = match (gettype($value)) {
-                'boolean' => VARIABLETYPE_BOOLEAN,
-                'integer' => VARIABLETYPE_INTEGER,
-                'double' => VARIABLETYPE_FLOAT,
-                default => VARIABLETYPE_STRING
-            };
-            $variable = IPS_CreateVariable($type);
-            IPS_SetParent($variable, $parent);
-            IPS_SetIdent($variable, $ident);
+            $this->MaintainVariable($key, $name, $type, $profile, 15000, true);
+            $variable = $this->findGroupedVariable($key, $this->InstanceID);
+        }
+        if ($variable !== false) {
             IPS_SetName($variable, $name);
+            IPS_SetHidden($variable, $scope[2] ?? false);
+            SetValue($variable, $value);
         }
-        if ($profile !== '' && IPS_GetVariable($variable)['VariableCustomProfile'] !== $profile) {
-            IPS_SetVariableCustomProfile($variable, $profile);
-        }
-        SetValue($variable, $value);
     }
 
     public function PollRscpDetails(): void
@@ -1888,14 +1726,10 @@ PHP;
         }
         $category = null;
         if ($this->ReadPropertyBoolean('ExposeDeviceDetails')) {
-            $root = $farmController ? $this->structureCategory('CategoryFarm', 'Farmbetrieb', $this->InstanceID)
-                : $this->deviceLayoutCategory();
-            $device = $this->structureCategory($farmController ? 'FarmController' : ($secondDevice ? 'Device2' : 'Device1'),
-                $farmController ? 'Farmcontroller' : ($secondDevice ? 'Zweites Farmgerät' : ($this->isFarmMode() ? 'Farmmaster' : 'Hauptgerät')), $root);
-            IPS_SetPosition($device, 60);
-            IPS_SetHidden($device, false);
-            $category = $this->accessoryCategory($device, $group . $index, $names[$group] . (in_array($group, ['INFO', 'EMS'], true) ? '' : ' ' . $index));
-            IPS_SetHidden($category, false);
+            $target = $farmController ? ['DetailFarm', 'Farmcontroller']
+                : ($secondDevice ? ['DetailSecond', 'Zweites Farmgerät'] : ['DetailMain', 'Hauptgerät']);
+            $category = [$target[0] . '_' . $group . $index,
+                $target[1] . ' – ' . $names[$group] . (in_array($group, ['INFO', 'EMS'], true) ? '' : ' ' . $index)];
         }
         $kind = ['PVI' => 'Wechselrichter', 'PM' => 'Zaehler', 'WB' => 'Wallbox'][$group] ?? null;
         $key = $kind !== null ? $kind . $this->accessoryTargetSuffix($secondDevice, $farmController) . $index : null;
@@ -1991,15 +1825,12 @@ PHP;
 
     private function publishRscpAccessory(string $key, string $label, array $data, bool $secondDevice, string $role = ''): void
     {
-        $root = $this->structureCategory('CategoryAccessories', 'Zubehör und Messpunkte',
-            $this->deviceLayoutCategory());
-        IPS_SetPosition($root, 70);
         $settings = $this->accessorySettings() ?? [];
         $default = $label . ($secondDevice ? ' – zweites Farmgerät'
             : (preg_match('/Master[0-9]+$/D', $key) ? ' – Farmmaster' : ''));
-        $category = $this->accessoryCategory($root, $key,
-            $this->accessoryName($key, $settings, $this->accessoryLegacyNames() ?? [], $default));
-        IPS_SetHidden($category, !($settings[$key]['Visible'] ?? true));
+        $category = ['Accessory_' . $key,
+            $this->accessoryName($key, $settings, $this->accessoryLegacyNames() ?? [], $default),
+            !($settings[$key]['Visible'] ?? true)];
         $this->publishAccessoryValue($category, 'Aktuell', 'Daten gelesen', true);
         if ($role !== '') {
             $this->publishAccessoryValue($category, 'Role', 'Funktion', $role);
@@ -2014,14 +1845,13 @@ PHP;
 
     private function markAccessoryPowerStale(string $key): void
     {
-        $root = $this->findModuleCategory($this->InstanceID, 'CategoryAccessories');
-        $category = $root !== false ? @IPS_GetObjectIDByIdent($key, $root) : false;
-        if ($category !== false && IPS_CategoryExists($category)) {
-            $this->publishAccessoryValue($category, 'PowerCurrent', 'Leistung aktuell', false);
+        $id = $this->findGroupedVariable('Accessory_' . $key . '_PowerCurrent', $this->InstanceID);
+        if ($id !== false) {
+            SetValue($id, false);
         }
     }
 
-    private function publishAccessoryPower(int $category, array $data): void
+    private function publishAccessoryPower(array $category, array $data): void
     {
         $phases = $this->accessoryPhasePowers($data);
         if ($this->ReadPropertyBoolean('ExposeDeviceDetails')) {
@@ -2058,22 +1888,18 @@ PHP;
         return $phases;
     }
 
-    private function publishJsonValue(int $parent, string $ident, string $name, array $data): void
+    private function publishJsonValue(array $parent, string $ident, string $name, array $data): void
     {
         $this->publishAccessoryValue($parent, $ident, $name,
             json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
-    private function publishRscpTree(int $parent, array $data): void
+    private function publishRscpTree(array $parent, array $data): void
     {
         foreach ($data as $field => $value) {
             $ident = (is_array($value) ? 'Container' : 'Tag') . sha1($field);
             if (is_array($value)) {
                 if (str_ends_with($field, ' – Fehler')) {
-                    $previous = @IPS_GetObjectIDByIdent($ident, $parent);
-                    if ($previous !== false && IPS_CategoryExists($previous)) {
-                        IPS_SetHidden($previous, true);
-                    }
                     continue;
                 }
                 $label = match ($field) {
@@ -2082,7 +1908,7 @@ PHP;
                     'Details je Modul, Phase oder String' => 'Module, Phasen und Strings',
                     default => $field
                 };
-                $this->publishRscpTree($this->accessoryCategory($parent, $ident, $label), $value);
+                $this->publishRscpTree([$this->flatIdent($parent[0], $ident), $parent[1] . ' – ' . $label], $value);
             } else {
                 $this->publishAccessoryValue($parent, $ident, $field, is_int($value) || is_float($value) ? (float) $value : $value);
             }
@@ -2301,16 +2127,12 @@ PHP;
         if (!$this->ReadPropertyBoolean('ExposeDailyValues')) {
             return;
         }
-        $daily = $this->findModuleCategory($this->InstanceID, 'E3DCGroupDaily');
-        if ($daily === false || !IPS_CategoryExists($daily)) {
+        if ($energy === [] && $this->findGroupedVariable('RscpEnergy_LastRead', $this->InstanceID) === false) {
             return;
         }
-        if ($energy === [] && @IPS_GetObjectIDByIdent('CategoryRscpEnergy', $daily) === false) {
-            return;
-        }
-        $root = $this->accessoryCategory($daily, 'CategoryRscpEnergy', 'Direkte RSCP-Tagessummen');
+        $root = ['RscpEnergy', 'Direkte RSCP-Tagessummen'];
         foreach (self::RSCP_ENERGY as $tag => $label) {
-            $existing = @IPS_GetObjectIDByIdent($tag, $root);
+            $existing = $this->findGroupedVariable('RscpEnergy_' . $tag, $this->InstanceID);
             $value = $energy[$tag] ?? null;
             if ($value === null && $existing === false) {
                 continue;
@@ -2475,26 +2297,21 @@ PHP;
 
     private function currentAdditionalMeter(int $now): ?array
     {
-        $root = $this->findModuleCategory($this->InstanceID, 'CategoryAccessories');
-        if ($root === false) {
-            return null;
-        }
         $meters = [];
         $maxAge = 2 * max(15, $this->ReadPropertyInteger('RscpDetailInterval'));
-        foreach (IPS_GetChildrenIDs($root) as $category) {
-            $key = IPS_GetObject($category)['ObjectIdent'];
+        foreach ($this->accessoryStatusVariables() as $key => $status) {
             if (!preg_match('/^Zaehler(Master|Farm)([0-9]+)$/D', $key, $match)) {
                 continue;
             }
-            $role = @IPS_GetObjectIDByIdent('Role', $category);
-            $active = @IPS_GetObjectIDByIdent('PowerCurrent', $category);
-            $power = @IPS_GetObjectIDByIdent('PowerTotal', $category);
+            $role = $this->findGroupedVariable('Accessory_' . $key . '_Role', $this->InstanceID);
+            $active = $this->findGroupedVariable('Accessory_' . $key . '_PowerCurrent', $this->InstanceID);
+            $power = $this->findGroupedVariable('Accessory_' . $key . '_PowerTotal', $this->InstanceID);
             if ($role === false || $active === false || $power === false
                 || GetValue($role) !== 'Zusatzverbrauchszähler' || !GetValue($active)
                 || $now - IPS_GetVariable($power)['VariableUpdated'] > $maxAge) {
                 continue;
             }
-            $meters[$match[1]][] = [(int) $match[2], max(0, (int) round(GetValue($power))), IPS_GetName($category)];
+            $meters[$match[1]][] = [(int) $match[2], max(0, (int) round(GetValue($power))), $this->accessoryDisplayName($status)];
         }
         $candidates = $meters['Master'] ?? $meters['Farm'] ?? [];
         return count($candidates) === 1 ? $candidates[0] : null;
