@@ -10,7 +10,10 @@ class E3DCRscpSplitter extends IPSModule
     {
         parent::Create();
         $this->RegisterPropertyBoolean('Active', true);
-        $this->RegisterPropertyString('Mode', 'single');
+        $this->RegisterPropertyString('Mode', 'auto');
+        $this->RegisterPropertyBoolean('UseRscp', true);
+        $this->RegisterPropertyString('LanNetwork', '');
+        $this->RegisterPropertyInteger('DetailInterval', 300);
         $this->RegisterPropertyString('Host', '');
         $this->RegisterPropertyString('Peer', '');
         $this->RegisterPropertyString('User', 'local.user');
@@ -28,10 +31,11 @@ class E3DCRscpSplitter extends IPSModule
     {
         parent::ApplyChanges();
         $this->SetBuffer('Inventory', '{}');
+        $this->SetBuffer('Details', '{}');
+        $this->SetBuffer('LastDetailRead', '0');
         $this->publish(['samples' => [], 'status' => 'Warte auf RSCP-Messwerte.']);
         $ready = $this->ReadPropertyBoolean('Active') && $this->endpoints() !== []
-            && $this->ReadPropertyString('User') !== '' && $this->ReadPropertyString('Password') !== ''
-            && $this->ReadPropertyString('Key') !== '';
+            && $this->rscpCredentials() !== null;
         $this->SetTimerInterval('Poll', $ready ? max(5, $this->ReadPropertyInteger('Interval')) * 1000 : 0);
         $this->SetStatus($ready ? IS_ACTIVE : IS_INACTIVE);
     }
@@ -47,7 +51,8 @@ class E3DCRscpSplitter extends IPSModule
         $user = $this->ReadPropertyString('User');
         $password = $this->ReadPropertyString('Password');
         $port = $this->ReadPropertyInteger('DevicePort');
-        if ($this->ReadPropertyString('Mode') !== 'farm') {
+        if ($this->ReadPropertyString('Mode') !== 'farm'
+            && !($this->ReadPropertyString('Mode') === 'auto' && $this->hasFarmPeer())) {
             return ['main' => [$host, $port, $user, $password]];
         }
         $devices = ['farm' => [$host, $this->ReadPropertyInteger('FarmPort'), $user, $password]];
@@ -77,6 +82,16 @@ class E3DCRscpSplitter extends IPSModule
 
     public function Poll(): void
     {
+        $this->pollMeasurements(false);
+    }
+
+    public function RefreshDetails(): void
+    {
+        $this->pollMeasurements(true);
+    }
+
+    private function pollMeasurements(bool $manualDetails): void
+    {
         if (IPS_GetInstance($this->InstanceID)['InstanceStatus'] !== IS_ACTIVE) {
             return;
         }
@@ -99,28 +114,34 @@ class E3DCRscpSplitter extends IPSModule
                 }
             }
 
-            // Query each configured accessory at most once, even with multiple subscribers.
-            $accessories = [];
-            foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
-                if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID) {
-                    continue;
+            $interval = $this->ReadPropertyInteger('DetailInterval');
+            $accessories = json_decode($this->GetBuffer('Details'), true) ?? [];
+            if ($manualDetails || ($interval > 0 && time() - (int) $this->GetBuffer('LastDetailRead') >= $interval)) {
+                // Query each configured accessory at most once, even with multiple subscribers.
+                $accessories = [];
+                foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
+                    if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID) {
+                        continue;
+                    }
+                    $kind = IPS_GetProperty($id, 'Kind');
+                    $target = IPS_GetProperty($id, 'Target');
+                    $index = IPS_GetProperty($id, 'Index');
+                    if (!in_array($kind, ['PM', 'WB'], true) || !isset($endpoints[$target]) || $index < 0 || $index > 254) {
+                        continue;
+                    }
+                    $key = $target . ':' . $kind . ':' . $index;
+                    if (array_key_exists($key, $accessories)) {
+                        continue;
+                    }
+                    $accessories[$key] = [];
+                    try {
+                        $accessories[$key] = $client->readDetails(...[...$endpoints[$target], $kind, $index]);
+                    } catch (RuntimeException $error) {
+                        $this->SendDebug('RSCP Zubehör ' . $key, $error->getMessage(), 0);
+                    }
                 }
-                $kind = IPS_GetProperty($id, 'Kind');
-                $target = IPS_GetProperty($id, 'Target');
-                $index = IPS_GetProperty($id, 'Index');
-                if (!in_array($kind, ['PM', 'WB'], true) || !isset($endpoints[$target]) || $index < 0 || $index > 254) {
-                    continue;
-                }
-                $key = $target . ':' . $kind . ':' . $index;
-                if (array_key_exists($key, $accessories)) {
-                    continue;
-                }
-                $accessories[$key] = [];
-                try {
-                    $accessories[$key] = $client->readDetails(...[...$endpoints[$target], $kind, $index]);
-                } catch (RuntimeException $error) {
-                    $this->SendDebug('RSCP Zubehör ' . $key, $error->getMessage(), 0);
-                }
+                $this->SetBuffer('Details', json_encode($accessories, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+                $this->SetBuffer('LastDetailRead', (string) time());
             }
             $this->publish(['samples' => $samples, 'accessories' => $accessories,
                 'status' => $samples === [] ? 'Keine RSCP-Livewerte empfangen.' : 'Live-Abfrage abgeschlossen.']);
@@ -154,6 +175,299 @@ class E3DCRscpSplitter extends IPSModule
             return 'Zubehörsuche abgeschlossen. Den Konfigurator zur Aktualisierung erneut öffnen.';
         } finally {
             IPS_SemaphoreLeave($lock);
+        }
+    }
+
+
+    private function rscpCredentials(): ?array
+    {
+        $user = $this->ReadPropertyString('User');
+        $password = $this->ReadPropertyString('Password');
+        $key = $this->ReadPropertyString('Key');
+        return $this->ReadPropertyBoolean('UseRscp') && $user !== '' && $password !== '' && $key !== ''
+            ? [$user, $password, $key] : null;
+    }
+
+    private function hasFarmPeer(): bool
+    {
+        $peer = trim($this->ReadPropertyString('Peer'));
+        return $peer !== trim($this->ReadPropertyString('Host')) && filter_var($peer, FILTER_VALIDATE_IP) !== false;
+    }
+
+    /** Fill in confirmed results in the open form. Symcon saves them on Apply. */
+    public function DiscoverLAN(string $network, string $host, string $mode): string
+    {
+        if (!$this->ReadPropertyBoolean('Active') || $this->rscpCredentials() === null) {
+            return 'Zuerst den Splitter aktivieren und die RSCP-Zugangsdaten speichern.';
+        }
+        $lock = 'E3DCS.' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 1000)) {
+            return 'Eine RSCP-Abfrage läuft bereits. Bitte erneut versuchen.';
+        }
+        try {
+            $result = $this->findDevices($network, $host, $this->ReadPropertyInteger('DevicePort'), $mode);
+            if (!isset($result['master'])) {
+                return $result['message'];
+            }
+            $this->UpdateFormField('Mode', 'value', $result['mode']);
+            $this->UpdateFormField('Host', 'value', $result['master']);
+            if ($result['second'] !== '') {
+                $this->UpdateFormField('Peer', 'value', $result['second']);
+            }
+            return $result['message'] . "\n\nDie gefundenen Adressen stehen im Formular. Zum Speichern Änderungen übernehmen.";
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    public function TestConnections(): string
+    {
+        $credentials = $this->rscpCredentials();
+        $endpoints = $this->endpoints();
+        if ($credentials === null || $endpoints === []) {
+            return 'Zuerst IP-Adresse und RSCP-Zugangsdaten speichern.';
+        }
+        $lock = 'E3DCS.' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 1000)) {
+            return 'Eine RSCP-Abfrage läuft bereits. Bitte erneut versuchen.';
+        }
+        try {
+            $labels = ['farm' => 'Farmcontroller', 'main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'];
+            $lines = [];
+            foreach ($endpoints as $target => $endpoint) {
+                try {
+                    (new \E3DCConnector\FarmRscp($credentials[2]))->testAuthentication(...$endpoint);
+                    $result = 'Anmeldung erfolgreich.';
+                } catch (RuntimeException $error) {
+                    $result = $error->getMessage();
+                }
+                $lines[] = $labels[$target] . ' – ' . $result;
+            }
+            return implode("\n", $lines);
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    private function findDevices(string $network, string $master, int $port, string $mode): array
+    {
+        $savedMaster = trim($this->ReadPropertyString('Host'));
+        $network = trim($network);
+        if ($network === '') {
+            $network = trim($master);
+        }
+        if ($network === '') {
+            $network = $savedMaster;
+        }
+        $localPrefixes = $this->localIPv4Prefixes();
+        $prefixes = $localPrefixes;
+        if ($network !== '') {
+            $address = preg_replace('~\s*/\s*24$~', '', $network);
+            if (preg_match('/^([0-9]{1,3}\.){2}[0-9]{1,3}\.?$/', $address)) {
+                $address = rtrim($address, '.') . '.0';
+            }
+            if (!filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                return ['message' => 'Das LAN-Suchnetz muss eine IPv4-Adresse oder ein IPv4-/24-Netz sein. Eingegeben: ' . $network];
+            }
+            $prefixes = [substr($address, 0, strrpos($address, '.') + 1)];
+        }
+        if ($prefixes === []) {
+            return ['message' => 'Symcon hat keine nutzbare lokale IPv4-Adresse gefunden. Bei Docker oder VLAN das LAN-Suchnetz angeben.'];
+        }
+        if ($port === 0) {
+            $port = $this->ReadPropertyInteger('DevicePort');
+        }
+        if ($port < 1 || $port > 65535) {
+            return ['message' => 'RSCP-Port zwischen 1 und 65535 eingeben.'];
+        }
+        $masterIp = $savedMaster !== '' ? $savedMaster : trim($master);
+        $farmPort = $this->ReadPropertyInteger('FarmPort');
+        $searchFarm = $mode !== 'single' && $farmPort > 0 && $farmPort <= 65535 && $farmPort !== $port;
+        $matches = [];
+        $searched = [];
+        foreach ($prefixes as $prefix) {
+            if (!in_array($prefix, $localPrefixes, true)
+                && !preg_match('/^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)/', $prefix)
+                && (!filter_var($savedMaster, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+                    || !str_starts_with($savedMaster, $prefix)
+                    || ($this->discoverIdentity($savedMaster, $port) === null
+                        && (!$searchFarm || !$this->discoverFarmController($savedMaster, $farmPort))))) {
+                return ['message' => 'Dieses Suchnetz muss am Symcon-Server anliegen oder ein gespeichertes, erreichbares E3/DC-Gerät enthalten.'];
+            }
+            $searched[] = $prefix . '0/24';
+            $devices = $this->scanDeviceSubnet($prefix, $port, false);
+            if ($searchFarm) {
+                foreach ($this->scanDeviceSubnet($prefix, $farmPort, true) as $address => $controller) {
+                    $devices[$address] = array_replace($controller, $devices[$address] ?? [], ['farmMeter' => true]);
+                }
+            }
+            $matches += $devices;
+        }
+        if ($matches === []) {
+            $ports = $searchFarm ? $port . ' und ' . $farmPort : (string) $port;
+            return ['message' => 'Kein E3/DC-Gerät mit erfolgreicher RSCP-Abfrage gefunden. Suchnetze: '
+                . implode(', ', $searched) . '. RSCP-Ports: ' . $ports . '.'];
+        }
+
+        $lines = [];
+        foreach ($matches as $host => $device) {
+            $lines[] = $host . ($device['farmMeter'] ? ' – E3/DC Farmcontroller' : ' – E3/DC Gerät')
+                . ($device['serial'] !== '' ? ' – ' . $device['serial'] : '');
+        }
+        $summary = implode("\n", $lines);
+        return $this->classifyDiscoveredDevices($matches, $masterIp, $mode, $port, $summary);
+    }
+
+    // Two responding RSCP devices are not sufficient to infer a farm: prefer
+    // the identified controller, or an assignment that the operator already saved.
+    private function classifyDiscoveredDevices(array $matches, string $masterIp, string $mode, int $port, string $summary): array
+    {
+        $farmMasters = array_keys(array_filter($matches, static fn (array $device): bool => $device['farmMeter']));
+        if ($mode === 'farm' && count($matches) === 1) {
+            return ['message' => $summary . "\n\nNur ein RSCP-Endpunkt bestätigt. Beide Farmgeräte müssen erreichbar sein, bevor die Zuordnung gespeichert wird."];
+        }
+        if ($mode === 'single' || count($matches) === 1) {
+            $host = $masterIp !== '' ? $masterIp : array_key_first($matches);
+            if (!isset($matches[$host]) || (count($matches) > 1 && $masterIp === '')) {
+                return ['message' => $summary . "\n\nFür ein Einzelgerät bitte die gewünschte IP-Adresse wählen."];
+            }
+            if ($mode !== 'single' && $this->hasFarmPeer()) {
+                return ['message' => $summary . "\n\nDie vorhandene Farmkonfiguration bleibt erhalten."];
+            }
+            $detectedMode = $mode !== 'single' && ($farmMasters !== [] || $mode === 'farm') ? 'farm' : 'single';
+            $caption = $detectedMode === 'farm' ? 'Farmmaster erkannt. Weiteres Farmgerät fehlt.' : 'Einzelgerät erkannt.';
+            return ['message' => $summary . "\n" . $caption, 'master' => $host, 'second' => '',
+                'mode' => $detectedMode, 'port' => $port];
+        }
+        if (count($matches) !== 2) {
+            return ['message' => $summary . "\n\nBitte Hauptgerät und gegebenenfalls das zweite Farmgerät anhand der Treffer eintragen."];
+        }
+        $serials = array_column($matches, 'serial');
+        if ($serials[0] !== '' && $serials[0] === $serials[1]) {
+            return ['message' => $summary . "\n\nBeide Adressen melden dieselbe Seriennummer."];
+        }
+        if (count($farmMasters) === 1) {
+            $masterIp = $farmMasters[0];
+        } elseif (!$this->hasFarmPeer() || !isset($matches[trim($this->ReadPropertyString('Peer'))])
+            || $masterIp === trim($this->ReadPropertyString('Peer'))) {
+            return ['message' => $summary . "\n\nZwei Geräte gefunden, aber kein eindeutiger Farmmaster. Bitte die Betriebsart manuell wählen."];
+        }
+        if (!isset($matches[$masterIp])) {
+            return ['message' => $summary . "\n\nDer Farmmaster konnte nicht eindeutig zugeordnet werden. Bitte die Farmmaster-IP hinterlegen."];
+        }
+
+        $secondIp = array_key_first(array_diff_key($matches, [$masterIp => true]));
+        if (substr($masterIp, 0, strrpos($masterIp, '.')) !== substr($secondIp, 0, strrpos($secondIp, '.'))) {
+            return ['message' => $summary . "\n\nDie Geräte liegen in unterschiedlichen Suchnetzen. Bitte das Farmnetz angeben."];
+        }
+        return [
+            'message' => "Farmmaster: $masterIp – " . $matches[$masterIp]['serial']
+                . "\nZweites Farmgerät: $secondIp – " . $matches[$secondIp]['serial'],
+            'master' => $masterIp,
+            'second' => $secondIp,
+            'mode' => 'farm',
+            'port' => $port
+        ];
+    }
+
+    private function localIPv4Prefixes(): array
+    {
+        $prefixes = [];
+        foreach (Sys_GetNetworkInfo() as $adapter) {
+            $address = $adapter['IP'] ?? '';
+            if (!is_string($address) || !filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+                || preg_match('/^(0|127|169\.254)\./', $address)
+                || (int) explode('.', $address, 2)[0] >= 224) {
+                continue;
+            }
+            $prefixes[substr($address, 0, strrpos($address, '.') + 1)] = true;
+        }
+        return array_keys($prefixes);
+    }
+
+    private function scanDeviceSubnet(string $prefix, int $port, bool $farmController): array
+    {
+        $matches = [];
+        foreach (array_chunk(range(1, 254), 24) as $batch) {
+            $pending = [];
+            foreach ($batch as $lastOctet) {
+                $host = $prefix . $lastOctet;
+                $socket = @stream_socket_client('tcp://' . $host . ':' . $port, $errorCode, $errorText, 0.25,
+                    STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
+                if ($socket !== false) {
+                    $pending[$host] = $socket;
+                }
+            }
+            try {
+                $deadline = microtime(true) + 0.3;
+                while ($pending !== [] && microtime(true) < $deadline) {
+                    $writable = $pending;
+                    $readable = null;
+                    $exceptions = null;
+                    $remaining = max(0, (int) (($deadline - microtime(true)) * 1000000));
+                    if (@stream_select($readable, $writable, $exceptions, 0, $remaining) < 1) {
+                        break;
+                    }
+                    foreach ($writable as $host => $socket) {
+                        unset($pending[$host]);
+                        try {
+                            if (@stream_socket_get_name($socket, true) === false) {
+                                continue;
+                            }
+                            if ($farmController) {
+                                if ($this->discoverFarmController($host, $port)) {
+                                    $matches[$host] = ['serial' => '', 'farmMeter' => true];
+                                }
+                            } else {
+                                $identity = $this->discoverIdentity($host, $port);
+                                if ($identity !== null) {
+                                    $matches[$host] = $identity + ['farmMeter' => false];
+                                }
+                            }
+                        } catch (RuntimeException $error) {
+                            // The port can be open on devices that do not answer as an E3/DC RSCP endpoint.
+                        } finally {
+                            fclose($socket);
+                        }
+                    }
+                }
+            } finally {
+                foreach ($pending as $socket) {
+                    fclose($socket);
+                }
+            }
+        }
+
+        return $matches;
+    }
+
+    private function discoverFarmController(string $host, int $port): bool
+    {
+        $credentials = $this->rscpCredentials();
+        if ($credentials === null) {
+            return false;
+        }
+        [$user, $password, $key] = $credentials;
+        try {
+            $day = (new DateTimeImmutable(date('Y-m-d'), new DateTimeZone('UTC')))->getTimestamp();
+            $energy = (new \E3DCConnector\FarmRscp($key))->readDayEnergyWh($host, $port, $user, $password, $day);
+            return isset($energy['DB_DC_POWER']);
+        } catch (RuntimeException) {
+            return false;
+        }
+    }
+
+    private function discoverIdentity(string $host, int $port): ?array
+    {
+        $credentials = $this->rscpCredentials();
+        if ($credentials === null) {
+            return null;
+        }
+        [$user, $password, $key] = $credentials;
+        try {
+            return (new \E3DCConnector\FarmRscp($key))->readIdentity($host, $port, $user, $password);
+        } catch (RuntimeException) {
+            return null;
         }
     }
 

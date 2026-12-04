@@ -6,83 +6,158 @@
       "caption": "Abfrage aktiv"
     },
     {
-      "type": "Select",
-      "name": "Mode",
-      "caption": "Betriebsart",
-      "options": [
-        {
-          "caption": "Einzelgerät",
-          "value": "single"
-        },
-        {
-          "caption": "Farm",
-          "value": "farm"
-        }
-      ]
-    },
-    {
-      "type": "ValidationTextBox",
-      "name": "Host",
-      "caption": "IP des Hauptgeräts oder Farmcontrollers"
-    },
-    {
-      "type": "ValidationTextBox",
-      "name": "Peer",
-      "caption": "IP des zweiten Farmgeräts (optional)"
-    },
-    {
-      "type": "ValidationTextBox",
-      "name": "User",
-      "caption": "Lokaler RSCP-Benutzer"
-    },
-    {
-      "type": "PasswordTextBox",
-      "name": "Password",
-      "caption": "RSCP-Benutzerpasswort"
-    },
-    {
-      "type": "PasswordTextBox",
-      "name": "Key",
-      "caption": "RSCP-Verschlüsselungsschlüssel"
-    },
-    {
       "type": "ExpansionPanel",
-      "caption": "Weitere RSCP-Einstellungen",
+      "caption": "Anlage und RSCP-Verbindung",
+      "expanded": true,
       "items": [
         {
+          "type": "RowLayout",
+          "items": [
+            {
+              "type": "Select",
+              "name": "Mode",
+              "caption": "Betriebsart",
+              "options": [
+                {
+                  "caption": "Automatisch",
+                  "value": "auto"
+                },
+                {
+                  "caption": "Einzelgerät",
+                  "value": "single"
+                },
+                {
+                  "caption": "Farm",
+                  "value": "farm"
+                }
+              ]
+            },
+            {
+              "type": "Button",
+              "caption": "Geräte im LAN suchen",
+              "onClick": "echo E3DCS_DiscoverLAN($id, $LanNetwork, $Host, $Mode);"
+            }
+          ]
+        },
+        {
+          "type": "RowLayout",
+          "items": [
+            {
+              "type": "ValidationTextBox",
+              "name": "Host",
+              "caption": "IP des Hauptgeräts oder Farmcontrollers"
+            },
+            {
+              "type": "ValidationTextBox",
+              "name": "Peer",
+              "caption": "IP des zweiten Farmgeräts (optional)"
+            }
+          ]
+        },
+        {
           "type": "Label",
-          "caption": "Im Farmbetrieb können Zugangsdaten für die lokale Abfrage des Farmmasters als Einzelgerät hinterlegt werden."
+          "caption": "Vor der LAN-Suche die RSCP-Zugangsdaten speichern. Erkannte Adressen anschließend mit „Änderungen übernehmen“ speichern."
         },
         {
-          "type": "ValidationTextBox",
-          "name": "MasterUser",
-          "caption": "Benutzer am Einzelgeräte-Port des Farmmasters"
+          "type": "ExpansionPanel",
+          "caption": "RSCP-Zugangsdaten",
+          "expanded": true,
+          "items": [
+            {
+              "type": "CheckBox",
+              "name": "UseRscp",
+              "caption": "Lokales RSCP verwenden"
+            },
+            {
+              "type": "RowLayout",
+              "items": [
+                {
+                  "type": "ValidationTextBox",
+                  "name": "User",
+                  "caption": "Lokaler RSCP-Benutzer"
+                },
+                {
+                  "type": "PasswordTextBox",
+                  "name": "Password",
+                  "caption": "RSCP-Benutzerpasswort"
+                },
+                {
+                  "type": "PasswordTextBox",
+                  "name": "Key",
+                  "caption": "RSCP-Verschlüsselungsschlüssel"
+                }
+              ]
+            },
+            {
+              "type": "Label",
+              "caption": "Farmmaster als Einzelgerät (optional). Diese Zugangsdaten gelten für die lokale Abfrage am Einzelgeräte-Port."
+            },
+            {
+              "type": "RowLayout",
+              "items": [
+                {
+                  "type": "ValidationTextBox",
+                  "name": "MasterUser",
+                  "caption": "Benutzer am Einzelgeräte-Port des Farmmasters"
+                },
+                {
+                  "type": "PasswordTextBox",
+                  "name": "MasterPassword",
+                  "caption": "Passwort am Einzelgeräte-Port des Farmmasters"
+                }
+              ]
+            }
+          ]
         },
         {
-          "type": "PasswordTextBox",
-          "name": "MasterPassword",
-          "caption": "Passwort am Einzelgeräte-Port des Farmmasters"
-        },
-        {
-          "type": "NumberSpinner",
-          "name": "DevicePort",
-          "caption": "Einzelgeräte-Port",
-          "minimum": 1,
-          "maximum": 65535
-        },
-        {
-          "type": "NumberSpinner",
-          "name": "FarmPort",
-          "caption": "Farmcontroller-Port",
-          "minimum": 1,
-          "maximum": 65535
-        },
-        {
-          "type": "NumberSpinner",
-          "name": "Interval",
-          "caption": "Abfrageintervall (Sekunden)",
-          "minimum": 5,
-          "maximum": 3600
+          "type": "ExpansionPanel",
+          "caption": "Erweiterte Verbindungseinstellungen",
+          "expanded": false,
+          "items": [
+            {
+              "type": "RowLayout",
+              "items": [
+                {
+                  "type": "NumberSpinner",
+                  "name": "DevicePort",
+                  "caption": "Einzelgeräte-Port",
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                {
+                  "type": "NumberSpinner",
+                  "name": "FarmPort",
+                  "caption": "Farmcontroller-Port",
+                  "minimum": 1,
+                  "maximum": 65535
+                }
+              ]
+            },
+            {
+              "type": "ValidationTextBox",
+              "name": "LanNetwork",
+              "caption": "LAN-Suchnetz (optional, IPv4-/24)"
+            },
+            {
+              "type": "RowLayout",
+              "items": [
+                {
+                  "type": "NumberSpinner",
+                  "name": "Interval",
+                  "caption": "Live-Abfrage (Sekunden)",
+                  "minimum": 5,
+                  "maximum": 3600
+                },
+                {
+                  "type": "NumberSpinner",
+                  "name": "DetailInterval",
+                  "caption": "Detailabfrage (Sekunden, 0 = nur manuell)",
+                  "minimum": 0,
+                  "maximum": 3600
+                }
+              ]
+            }
+          ]
         }
       ]
     }
@@ -95,6 +170,16 @@
           "type": "Button",
           "caption": "Jetzt auslesen",
           "onClick": "E3DCS_Poll($id);"
+        },
+        {
+          "type": "Button",
+          "caption": "RSCP-Verbindungen testen",
+          "onClick": "echo E3DCS_TestConnections($id);"
+        },
+        {
+          "type": "Button",
+          "caption": "Details jetzt auslesen",
+          "onClick": "E3DCS_RefreshDetails($id);"
         },
         {
           "type": "Button",
