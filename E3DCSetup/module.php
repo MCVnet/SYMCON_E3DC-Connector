@@ -39,7 +39,11 @@ class E3DCSetup extends IPSModule
                     $rows[] = $this->row($target, $kind, 0, $name . ' – ' . $label, $existing);
                 }
                 foreach ($data['inventory'][$target] ?? [] as [$kind, $index]) {
-                    $name = $kind === 'WB' ? 'Wallbox' : 'Leistungsmesser';
+                    $name = match ($kind) {
+                        'WB' => 'Wallbox',
+                        'PVI' => 'Wechselrichter',
+                        default => 'Leistungsmesser'
+                    };
                     $rows[] = $this->row($target, $kind, $index, $name . ' ' . $index . ' – ' . $label, $existing);
                 }
             }

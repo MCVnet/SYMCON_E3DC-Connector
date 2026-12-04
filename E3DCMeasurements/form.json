@@ -24,6 +24,10 @@
         {
           "caption": "Wallbox am RSCP-Index",
           "value": "WB"
+        },
+        {
+          "caption": "Wechselrichter",
+          "value": "PVI"
         }
       ]
     },

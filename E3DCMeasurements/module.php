@@ -14,6 +14,8 @@ class E3DCMeasurements extends IPSModule
         'wallbox' => ['WallboxPower' => 'Wallbox-Leistung (W)', 'WallboxSolar' => 'Wallbox-Solarleistung (W)'],
         'PM' => ['PowerTotal' => 'Leistung gesamt (W)', 'PowerL1' => 'Leistung L1 (W)',
             'PowerL2' => 'Leistung L2 (W)', 'PowerL3' => 'Leistung L3 (W)'],
+        'PVI' => ['PowerTotal' => 'AC-Leistung gesamt (W)', 'PowerL1' => 'AC-Leistung L1 (W)',
+            'PowerL2' => 'AC-Leistung L2 (W)', 'PowerL3' => 'AC-Leistung L3 (W)'],
         'WB' => ['PowerTotal' => 'Ladeleistung (W)', 'PowerL1' => 'Leistung L1 (W)',
             'PowerL2' => 'Leistung L2 (W)', 'PowerL3' => 'Leistung L3 (W)']
     ];
@@ -65,7 +67,7 @@ class E3DCMeasurements extends IPSModule
         $kind = $this->ReadPropertyString('Kind');
         $target = $this->ReadPropertyString('Target');
         $power = $snapshot['samples'][$target] ?? [];
-        if (in_array($kind, ['PM', 'WB'], true)) {
+        if (in_array($kind, ['PM', 'WB', 'PVI'], true)) {
             $key = $target . ':' . $kind . ':' . $this->ReadPropertyInteger('Index');
             $power = $this->phaseValues($snapshot['accessories'][$key] ?? []);
         }
@@ -113,7 +115,15 @@ class E3DCMeasurements extends IPSModule
         $result = [];
         foreach ($data as $field => $value) {
             if (is_array($value)) {
-                $result += $this->collectPhases($value);
+                if (preg_match('/^PVI_AC_POWER(?: \(W\))?(?: #\d+)?$/D', $field)
+                    && is_numeric($value['PVI_INDEX'] ?? null) && is_numeric($value['PVI_VALUE'] ?? null)) {
+                    $index = (int) $value['PVI_INDEX'];
+                    if ($index >= 0 && $index < 3) {
+                        $result['PowerL' . ($index + 1)] = (float) $value['PVI_VALUE'];
+                    }
+                } else {
+                    $result += $this->collectPhases($value);
+                }
             } elseif (is_numeric($value) && preg_match('/^(?:WB_)?PM_POWER_L([123])(?: \(W\))?$/D', $field, $match)) {
                 $result['PowerL' . $match[1]] = (float) $value;
             }

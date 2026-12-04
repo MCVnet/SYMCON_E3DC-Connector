@@ -126,7 +126,7 @@ class E3DCRscpSplitter extends IPSModule
                     $kind = IPS_GetProperty($id, 'Kind');
                     $target = IPS_GetProperty($id, 'Target');
                     $index = IPS_GetProperty($id, 'Index');
-                    if (!in_array($kind, ['PM', 'WB'], true) || !isset($endpoints[$target]) || $index < 0 || $index > 254) {
+                    if (!in_array($kind, ['PM', 'WB', 'PVI'], true) || !isset($endpoints[$target]) || $index < 0 || $index > 254) {
                         continue;
                     }
                     $key = $target . ':' . $kind . ':' . $index;
@@ -166,7 +166,7 @@ class E3DCRscpSplitter extends IPSModule
             foreach ($this->endpoints() as $target => $endpoint) {
                 $result = $client->readAccessoryInventory(...$endpoint);
                 $inventory[$target] = array_values(array_filter($result['entries'],
-                    static fn (array $row): bool => in_array($row[0] ?? '', ['PM', 'WB'], true)));
+                    static fn (array $row): bool => in_array($row[0] ?? '', ['PM', 'WB', 'PVI'], true)));
                 if ($result['warning'] !== '') {
                     $this->SendDebug('Zubehörsuche ' . $target, $result['warning'], 0);
                 }
