@@ -50,7 +50,6 @@ final class FarmRscp
         $this->cipher->setKeyLength(256);
         $this->cipher->setKey(str_pad($key, self::BLOCK_SIZE, "\xFF"));
         $this->cipher->disablePadding();
-        $this->sendIV = $this->receiveIV = str_repeat("\xFF", self::BLOCK_SIZE);
     }
 
     /** Read the database day sum as raw, named RSCP energy fields in Wh. */
@@ -546,6 +545,9 @@ final class FarmRscp
         }
         try {
             stream_set_timeout($socket, 2);
+            // Every TCP session starts with the RSCP initial IV in both directions.
+            // Chain encrypted frames only within the current session.
+            $this->sendIV = $this->receiveIV = str_repeat("\xFF", self::BLOCK_SIZE);
             $credentials = self::element(2, 0x0D, $user) . self::element(3, 0x0D, $password);
             $auth = $this->exchange($socket, self::element(self::AUTH_REQUEST, self::CONTAINER, $credentials));
             $response = $auth[self::AUTH_RESPONSE] ?? null;
