@@ -67,10 +67,9 @@ class E3DCGeraet extends IPSModule
         }
         $this->applyBatteryCapacity();
         $this->publishSolarForecast();
-        $meter = @IPS_GetObjectIDByIdent('HouseWithoutMeter', $this->InstanceID);
-        if ($meter !== false && IPS_VariableExists($meter)) {
-            IPS_SetHidden($meter, $this->ReadPropertyString('Kind') !== 'overview'
-                || $this->ReadPropertyInteger('VisualizationMeter') <= 0);
+        if ($kind !== 'overview') {
+            $this->visualizationMeter([], null);
+            $this->SetBuffer('VisualizationMeterCurrent', '');
         }
         $this->updateMeasurements([]);
         if ($this->HasActiveParent()) {
@@ -244,7 +243,11 @@ class E3DCGeraet extends IPSModule
         $this->SetValue('Status', $status);
         if ($kind === 'overview') {
             $this->RegisterVariableString('EnergyFlow', 'Energiefluss', '~HTMLBox', 100);
-            $meter = $this->visualizationMeter($power);
+            $meterKey = $snapshot['visualizationMeters'][$target === 'all' ? $primary : $target] ?? '';
+            $phases = $this->collectPhases($snapshot['accessories'][$meterKey] ?? []);
+            $automaticPower = $phases === [] ? null : array_sum($phases);
+            $meter = $this->visualizationMeter($power, $automaticPower);
+            $this->SetBuffer('VisualizationMeterCurrent', $meter === null ? '' : $meter[2]);
             $html = \E3DCConnector\EnergyFlowTile::render($power, $power['Autarky'] ?? null,
                 isset($power['SOC']) ? (float) $power['SOC'] : null, $meter, $status,
                 $this->ReadPropertyString('Theme'), $this->ReadPropertyString('EnergyFlowCss'));
@@ -315,18 +318,29 @@ class E3DCGeraet extends IPSModule
     }
 
     /** The selected submeter is already included in the system's consumption reading. */
-    private function visualizationMeter(array $power): ?array
+    private function visualizationMeter(array $power, ?float $automaticPower): ?array
     {
         $source = $this->ReadPropertyInteger('VisualizationMeter');
         $validSource = $source > 0 && IPS_VariableExists($source) && IPS_GetParent($source) !== $this->InstanceID;
-        $value = $validSource ? GetValue($source) : null;
-        if ((!is_int($value) && !is_float($value)) || !is_finite($value) || $value < 0 || !isset($power['House'])) {
+        $value = $source === 0 ? $automaticPower : ($validSource ? GetValue($source) : null);
+        $valid = (is_int($value) || is_float($value)) && is_finite($value) && $value >= 0 && isset($power['House']);
+        if ($valid) {
+            $this->RegisterVariableFloat('HouseWithoutMeter', 'Hausverbrauch ohne Zusatzverbrauch (W)', '', 130);
+            $this->RegisterVariableFloat('VisualizationMeterPower', 'Zusatzverbrauch (W)', '', 140);
+            $this->SetValue('HouseWithoutMeter', max(0.0, $power['House'] - $value));
+            $this->SetValue('VisualizationMeterPower', (float) $value);
+        }
+        foreach (['HouseWithoutMeter', 'VisualizationMeterPower'] as $ident) {
+            $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($id !== false && IPS_VariableExists($id)) {
+                IPS_SetHidden($id, !$valid);
+            }
+        }
+        if (!$valid) {
             return null;
         }
-        $this->RegisterVariableFloat('HouseWithoutMeter', 'Hausverbrauch ohne Zusatzverbrauch (W)', '', 130);
-        $this->SetValue('HouseWithoutMeter', max(0.0, $power['House'] - $value));
         $name = trim($this->ReadPropertyString('VisualizationMeterName')) ?: 'Zusatzverbrauch';
-        return [$source, (float) $value, $name];
+        return [$this->GetIDForIdent('VisualizationMeterPower'), (float) $value, $name];
     }
 
     /** Create an editable native IPSView using this instance's live variables. */
@@ -359,11 +373,9 @@ class E3DCGeraet extends IPSModule
                 return 'Zuerst Live-Werte der Energieübersicht auslesen.';
             }
 
-            $meterName = null;
-            $consumption = GetValue($ids['Consumption']);
-            $meter = $this->visualizationMeter(['House' => $consumption]);
-            if ($meter !== null) {
-                [$ids['Meter'], , $meterName] = $meter;
+            $meterName = $this->GetBuffer('VisualizationMeterCurrent') ?: null;
+            if ($meterName !== null) {
+                $ids['Meter'] = $this->GetIDForIdent('VisualizationMeterPower');
                 $ids['House'] = $this->GetIDForIdent('HouseWithoutMeter');
             }
             if ($existing !== false) {

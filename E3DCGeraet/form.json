@@ -147,7 +147,7 @@
             {
               "type": "SelectVariable",
               "name": "VisualizationMeter",
-              "caption": "Zusatzverbrauchszähler (W, optional)"
+              "caption": "Zusatzverbrauchszähler (W, leer = automatisch)"
             },
             {
               "type": "ValidationTextBox",

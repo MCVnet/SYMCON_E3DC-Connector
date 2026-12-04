@@ -145,16 +145,39 @@ class E3DCSplitter extends IPSModule
             }
             $this->publish(['primary' => isset($endpoints['farm']) ? 'farm' : 'main',
                 'samples' => $samples, 'accessories' => $accessories, 'deviceDetails' => $deviceDetails,
+                'visualizationMeters' => $this->visualizationMeterKeys($this->inventory()),
                 'status' => $samples === [] ? 'Keine RSCP-Livewerte empfangen.' : 'Live-Abfrage abgeschlossen.']);
         } finally {
             IPS_SemaphoreLeave($lock);
         }
     }
 
+    /** Prefer the farm controller's meter for the farm balance. */
+    private function visualizationMeterKeys(array $inventory): array
+    {
+        $keys = [];
+        $farmMatches = 0;
+        foreach ($inventory as $device => $entries) {
+            $matches = array_values(array_filter($entries,
+                static fn (array $entry): bool => ($entry[0] ?? '') === 'PM' && ($entry[2] ?? null) === 4));
+            if ($device === 'farm') {
+                $farmMatches = count($matches);
+            }
+            if (count($matches) === 1) {
+                $keys[$device] = $device . ':PM:' . $matches[0][1];
+            }
+        }
+        if ($farmMatches === 0 && isset($keys['main'])) {
+            $keys['farm'] = $keys['main'];
+        }
+        return $keys;
+    }
+
     private function accessoryRequests(array $endpoints): array
     {
         $requests = [];
         $inventory = $this->inventory();
+        $meterKeys = $this->visualizationMeterKeys($inventory);
         foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
             if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID) {
                 continue;
@@ -162,6 +185,16 @@ class E3DCSplitter extends IPSModule
             $kind = IPS_GetProperty($id, 'Kind');
             $target = IPS_GetProperty($id, 'Target');
             $index = IPS_GetProperty($id, 'Index');
+            if ($kind === 'overview' && !(int) IPS_GetProperty($id, 'VisualizationMeter')) {
+                $lookup = $target === 'all' ? (isset($endpoints['farm']) ? 'farm' : 'main') : $target;
+                $key = $meterKeys[$lookup] ?? null;
+                if ($key !== null) {
+                    [$device, $group, $meterIndex] = explode(':', $key);
+                    if (isset($endpoints[$device])) {
+                        $requests[$key] = [$device, $group, (int) $meterIndex];
+                    }
+                }
+            }
             if ($target !== 'all') {
                 if (isset($endpoints[$target]) && in_array($kind, ['PM', 'WB', 'PVI'], true)
                     && $index >= 0 && $index <= 254) {
