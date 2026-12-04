@@ -80,56 +80,81 @@
       "visible": false,
       "items": [
         {
-          "type": "Label",
-          "caption": "Kachel und WebFront",
-          "bold": true
-        },
-        {
-          "type": "Select",
-          "name": "Theme",
-          "caption": "Farbschema der Energiefluss-Kachel",
-          "options": [
+          "type": "RowLayout",
+          "items": [
             {
-              "caption": "Hell",
-              "value": "light"
+              "type": "ColumnLayout",
+              "items": [
+                {
+                  "type": "Label",
+                  "caption": "Kachel und WebFront",
+                  "bold": true
+                },
+                {
+                  "type": "Select",
+                  "name": "Theme",
+                  "caption": "Farbschema",
+                  "options": [
+                    {
+                      "caption": "Hell",
+                      "value": "light"
+                    },
+                    {
+                      "caption": "Dunkel",
+                      "value": "dark"
+                    },
+                    {
+                      "caption": "Automatisch",
+                      "value": "auto"
+                    }
+                  ]
+                },
+                {
+                  "type": "ValidationTextBox",
+                  "name": "EnergyFlowCss",
+                  "caption": "Eigenes CSS",
+                  "multiline": true
+                }
+              ]
             },
             {
-              "caption": "Dunkel",
-              "value": "dark"
-            },
-            {
-              "caption": "Automatisch",
-              "value": "auto"
+              "type": "ColumnLayout",
+              "items": [
+                {
+                  "type": "Label",
+                  "caption": "IPSView",
+                  "bold": true
+                },
+                {
+                  "type": "Button",
+                  "name": "IpsViewAction",
+                  "caption": "IPSView Energiefluss anlegen oder erneuern",
+                  "onClick": "echo E3DCM_CreateIpsView($id);",
+                  "confirm": "Die vom Modul angelegte IPSView wird neu erzeugt. Eigene Änderungen an dieser Modulansicht werden dabei überschrieben. Fortfahren?"
+                }
+              ]
             }
           ]
         },
         {
-          "type": "ValidationTextBox",
-          "name": "EnergyFlowCss",
-          "caption": "Eigenes CSS für die Energiefluss-Kachel",
-          "multiline": true
-        },
-        {
           "type": "Label",
-          "caption": "IPSView",
+          "caption": "Zusatzverbrauch für beide Ansichten",
           "bold": true
         },
         {
-          "type": "Button",
-          "name": "IpsViewAction",
-          "caption": "IPSView Energiefluss anlegen oder erneuern",
-          "onClick": "echo E3DCM_CreateIpsView($id);",
-          "confirm": "Die vom Modul angelegte IPSView wird neu erzeugt. Eigene Änderungen an dieser Modulansicht werden dabei überschrieben. Fortfahren?"
-        },
-        {
-          "type": "SelectVariable",
-          "name": "VisualizationMeter",
-          "caption": "Zusatzverbrauchszähler für den Energiefluss (W, optional)"
-        },
-        {
-          "type": "ValidationTextBox",
-          "name": "VisualizationMeterName",
-          "caption": "Anzeigename des Zusatzverbrauchers"
+          "type": "RowLayout",
+          "items": [
+            {
+              "type": "SelectVariable",
+              "name": "VisualizationMeter",
+              "caption": "Zusatzverbrauchszähler (W, optional)"
+            },
+            {
+              "type": "ValidationTextBox",
+              "name": "VisualizationMeterName",
+              "caption": "Anzeigename"
+            }
+          ]
         }
       ]
     },
