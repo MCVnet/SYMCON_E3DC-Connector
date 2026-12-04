@@ -29,7 +29,8 @@
           "caption": "Wechselrichter",
           "value": "PVI"
         }
-      ]
+      ],
+      "onChange": "E3DCM_UpdateBatteryCapacityField($id, $Kind, $Target);"
     },
     {
       "type": "Select",
@@ -52,7 +53,8 @@
           "caption": "Zweites Farmgerät",
           "value": "peer"
         }
-      ]
+      ],
+      "onChange": "E3DCM_UpdateBatteryCapacityField($id, $Kind, $Target);"
     },
     {
       "type": "NumberSpinner",
@@ -79,6 +81,15 @@
           "value": "auto"
         }
       ]
+    },
+    {
+      "type": "NumberSpinner",
+      "name": "BatteryCapacityKWh",
+      "caption": "Installierte Batteriekapazität gesamt (0 = aus)",
+      "suffix": "kWh",
+      "digits": 2,
+      "minimum": 0,
+      "visible": false
     }
   ]
 }

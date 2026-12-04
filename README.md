@@ -16,7 +16,11 @@ Dieser Zweig enthält einen ersten lesenden Teststand für IP-Symcon 9.0. Der bi
 
 Der Splitter fragt jedes konfigurierte Ziel zentral ab. Mehrere Messinstanzen teilen sich die Antworten. Die Energie- und Batterieübersicht nutzt im Farmbetrieb die Werte des Farmcontrollers. Die Übersichten für Zubehör zeigen die Werte je Ziel und Index. Leistungsmesser werden nicht zu einer Summe kombiniert, da Messbereiche sich überschneiden können. Zubehördetails werden standardmäßig alle 300 Sekunden gelesen, wenn eine passende Übersicht oder Einzelinstanz angelegt ist. Bei einem Detailintervall von 0 startet die Abfrage über **Details jetzt auslesen**.
 
-Im neuen Aufbau sind die Live-Messwerte und die Kachel testbar. Tageswerte, Batteriekapazität, native IPSView-Erstellung, Schreibbefehle und Archivmigration in die neuen Messinstanzen gehören noch zum bisherigen Connector und sind im Splitter-Teststand ausgenommen.
+Im neuen Aufbau sind die Live-Messwerte und die Kachel testbar. Tageswerte, automatische Batteriekapazitätsabfrage, native IPSView-Erstellung, Schreibbefehle und Archivmigration in die neuen Messinstanzen gehören noch zum bisherigen Connector und sind im Splitter-Teststand ausgenommen.
+
+### Batteriekapazität der Übersicht
+
+In der Geräteinstanz **Batterien** mit dem RSCP-Ziel **Anlagenübersicht** die installierte Gesamtkapazität in kWh eingeben und speichern. Der manuelle Wert steht als Variable **Installierte Batteriekapazität (kWh)** bereit. Der Wert 0 blendet die Variable aus. Beispiel für drei Speichertürme: 11,80 + 14,75 + 14,75 = 41,30 kWh.
 
 ## Voraussetzungen
 

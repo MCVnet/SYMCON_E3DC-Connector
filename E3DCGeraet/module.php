@@ -27,6 +27,7 @@ class E3DCGeraet extends IPSModule
         $this->RegisterPropertyString('Target', 'main');
         $this->RegisterPropertyInteger('Index', 0);
         $this->RegisterPropertyString('Theme', 'light');
+        $this->RegisterPropertyFloat('BatteryCapacityKWh', 0.0);
     }
 
     public function ApplyChanges()
@@ -50,12 +51,55 @@ class E3DCGeraet extends IPSModule
                 IPS_SetHidden($id, true);
             }
         }
+        $this->applyBatteryCapacity();
         $this->updateMeasurements([]);
         if ($this->HasActiveParent()) {
             $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
             $snapshot = is_string($reply) ? (json_decode($reply, true)['snapshot'] ?? []) : [];
             if (is_array($snapshot)) {
                 $this->updateMeasurements($snapshot);
+            }
+        }
+    }
+
+    public function GetConfigurationForm(): string
+    {
+        $form = json_decode(file_get_contents(__DIR__ . '/form.json'), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($form['elements'] as &$field) {
+            if (($field['name'] ?? '') === 'BatteryCapacityKWh') {
+                $field['visible'] = $this->isBatteryOverview(
+                    $this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'));
+            }
+        }
+        unset($field);
+        return json_encode($form, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    }
+
+    public function UpdateBatteryCapacityField(string $kind, string $target): void
+    {
+        $this->UpdateFormField('BatteryCapacityKWh', 'visible', $this->isBatteryOverview($kind, $target));
+    }
+
+    private function isBatteryOverview(string $kind, string $target): bool
+    {
+        return $kind === 'battery' && $target === 'all';
+    }
+
+    private function applyBatteryCapacity(): void
+    {
+        $ident = 'BatteryCapacityKWh';
+        $capacity = $this->ReadPropertyFloat($ident);
+        $configured = $this->isBatteryOverview($this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'))
+            && is_finite($capacity) && $capacity > 0;
+        if ($configured) {
+            $this->RegisterVariableFloat($ident, 'Installierte Batteriekapazität (kWh)', '', 40);
+            $this->SetValue($ident, $capacity);
+        }
+        $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($id !== false && IPS_VariableExists($id)) {
+            IPS_SetHidden($id, !$configured);
+            if (!$configured) {
+                $this->SetValue($ident, 0.0);
             }
         }
     }
