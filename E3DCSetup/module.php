@@ -54,7 +54,7 @@ class E3DCSetup extends IPSModule
     private function row(string $target, string $kind, int $index, string $name, array $existing): array
     {
         return ['name' => $name, 'instanceID' => $existing[$target . ':' . $kind . ':' . $index] ?? 0,
-            'create' => ['moduleID' => '{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}', 'name' => $name,
+            'create' => ['moduleID' => '{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}', 'name' => 'E3/DC Connector - Geräte - ' . $name,
                 'configuration' => ['Target' => $target, 'Kind' => $kind, 'Index' => $index], 'location' => []]];
     }
 }
