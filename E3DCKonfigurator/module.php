@@ -53,7 +53,7 @@ class E3DCKonfigurator extends IPSModule
         }
         $labels = ['farm' => 'Farmcontroller', 'main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'];
         $groups = [
-            'overview' => ['Energieübersicht', 'Energieübersicht', 'overview'],
+            'overview' => ['Energieübersicht und Visualisierung', 'Energieübersicht und Visualisierung', 'overview'],
             'battery' => ['Batterien', 'Batterie', 'battery'],
             'wallbox' => ['Wallboxen', 'Wallbox', 'WB'],
             'PM' => ['Leistungsmesser', 'Leistungsmesser', 'PM'],
