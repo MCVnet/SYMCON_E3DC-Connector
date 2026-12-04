@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../libs/EnergyFlowTile.php';
 require_once __DIR__ . '/../libs/IpsViewEnergyFlow.php';
 
-class E3DCGeraet extends IPSModule
+class E3DCDevice extends IPSModule
 {
     private const FIELDS = [
         'overview' => ['PV' => 'PV-Leistung (W)', 'House' => 'Verbrauch (W)', 'Grid' => 'Netzleistung (W)',
