@@ -34,6 +34,7 @@ class E3DCSplitter extends IPSModule
         $this->SetBuffer('Details', '{}');
         $this->SetBuffer('DeviceDetails', '{}');
         $this->SetBuffer('LastDetailRead', '0');
+        $this->SetBuffer('DetailRequestSignature', '');
         $this->publish(['samples' => [], 'status' => 'Warte auf RSCP-Messwerte.']);
         $ready = $this->ReadPropertyBoolean('Active') && $this->endpoints() !== []
             && $this->rscpCredentials() !== null;
@@ -118,10 +119,18 @@ class E3DCSplitter extends IPSModule
             $interval = $this->ReadPropertyInteger('DetailInterval');
             $accessories = json_decode($this->GetBuffer('Details'), true) ?? [];
             $deviceDetails = json_decode($this->GetBuffer('DeviceDetails'), true) ?? [];
-            if ($manualDetails || ($interval > 0 && time() - (int) $this->GetBuffer('LastDetailRead') >= $interval)) {
-                // Query each configured accessory at most once, even with multiple subscribers.
+            if ($manualDetails || $interval > 0) {
+                $this->ensureAccessoryInventory($client, $endpoints);
+            }
+            $requests = $this->accessoryRequests($endpoints);
+            $extended = $this->extendedDetailRequests($endpoints);
+            $signature = json_encode([array_keys($requests), array_keys($extended)], JSON_THROW_ON_ERROR);
+            $requestsChanged = $signature !== $this->GetBuffer('DetailRequestSignature');
+            if ($manualDetails || ($interval > 0 && ($requestsChanged
+                || time() - (int) $this->GetBuffer('LastDetailRead') >= $interval))) {
+                // Newly selected devices are read on the next live tick, without waiting for the detail interval.
                 $accessories = [];
-                foreach ($this->accessoryRequests($endpoints) as $key => [$target, $kind, $index]) {
+                foreach ($requests as $key => [$target, $kind, $index]) {
                     $accessories[$key] = [];
                     try {
                         $accessories[$key] = $kind === 'PVI'
@@ -132,7 +141,7 @@ class E3DCSplitter extends IPSModule
                     }
                 }
                 $deviceDetails = [];
-                foreach ($this->extendedDetailRequests($endpoints) as $key => [$target, $group, $index]) {
+                foreach ($extended as $key => [$target, $group, $index]) {
                     try {
                         $deviceDetails[$key] = $client->readDetails(...[...$endpoints[$target], $group, $index]);
                     } catch (RuntimeException $error) {
@@ -142,6 +151,7 @@ class E3DCSplitter extends IPSModule
                 $this->SetBuffer('DeviceDetails', json_encode($deviceDetails, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
                 $this->SetBuffer('Details', json_encode($accessories, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
                 $this->SetBuffer('LastDetailRead', (string) time());
+                $this->SetBuffer('DetailRequestSignature', $signature);
             }
             $this->publish(['primary' => isset($endpoints['farm']) ? 'farm' : 'main',
                 'samples' => $samples, 'accessories' => $accessories, 'deviceDetails' => $deviceDetails,
@@ -334,7 +344,52 @@ class E3DCSplitter extends IPSModule
         return ($stored['topology'] ?? null) === $this->inventoryTopology() ? ($stored['devices'] ?? []) : [];
     }
 
-    /** Invoked explicitly by the user. Regular polling uses configured subscriptions. */
+    private function ensureAccessoryInventory(\E3DCConnector\FarmRscp $client, array $endpoints): void
+    {
+        $stored = json_decode($this->ReadAttributeString('Inventory'), true) ?? [];
+        $sameTopology = ($stored['topology'] ?? null) === $this->inventoryTopology();
+        if ($sameTopology && time() - ($stored['scannedAt'] ?? 0) < 300) {
+            return;
+        }
+        $inventory = $sameTopology ? ($stored['devices'] ?? []) : [];
+        $detected = [];
+        foreach ($inventory as $entries) {
+            foreach ($entries as [$group]) {
+                $detected[$group] = true;
+            }
+        }
+        foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
+            if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID) {
+                continue;
+            }
+            $kind = IPS_GetProperty($id, 'Kind');
+            $group = $kind === 'wallbox' ? 'WB' : $kind;
+            if ((IPS_GetProperty($id, 'Target') === 'all' && in_array($group, ['PM', 'PVI', 'WB'], true)
+                    && !isset($detected[$group]))
+                || ($inventory === [] && $kind === 'overview' && !(int) IPS_GetProperty($id, 'VisualizationMeter'))) {
+                $this->scanAccessoryInventory($client, $endpoints);
+                return;
+            }
+        }
+    }
+
+    private function scanAccessoryInventory(\E3DCConnector\FarmRscp $client, array $endpoints): void
+    {
+        $inventory = [];
+        foreach ($endpoints as $target => $endpoint) {
+            $result = $client->readAccessoryInventory(...$endpoint);
+            $inventory[$target] = array_values(array_filter($result['entries'],
+                static fn (array $row): bool => in_array($row[0] ?? '', ['PM', 'WB', 'PVI'], true)));
+            if ($result['warning'] !== '') {
+                $this->SendDebug('Zubehörsuche ' . $target, $result['warning'], 0);
+            }
+        }
+        $this->WriteAttributeString('Inventory', json_encode([
+            'topology' => $this->inventoryTopology(), 'devices' => $inventory, 'scannedAt' => time()
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /** Refresh the inventory on explicit request from the configurator. */
     public function ScanAccessories(): string
     {
         if (IPS_GetInstance($this->InstanceID)['InstanceStatus'] !== IS_ACTIVE) {
@@ -346,18 +401,7 @@ class E3DCSplitter extends IPSModule
         }
         try {
             $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
-            $inventory = [];
-            foreach ($this->endpoints() as $target => $endpoint) {
-                $result = $client->readAccessoryInventory(...$endpoint);
-                $inventory[$target] = array_values(array_filter($result['entries'],
-                    static fn (array $row): bool => in_array($row[0] ?? '', ['PM', 'WB', 'PVI'], true)));
-                if ($result['warning'] !== '') {
-                    $this->SendDebug('Zubehörsuche ' . $target, $result['warning'], 0);
-                }
-            }
-            $this->WriteAttributeString('Inventory', json_encode([
-                'topology' => $this->inventoryTopology(), 'devices' => $inventory
-            ], JSON_THROW_ON_ERROR));
+            $this->scanAccessoryInventory($client, $this->endpoints());
             $this->SetBuffer('LastDetailRead', '0');
             return 'Gerätesuche abgeschlossen.';
         } finally {
