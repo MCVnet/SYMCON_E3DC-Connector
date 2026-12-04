@@ -53,19 +53,19 @@ class E3DCKonfigurator extends IPSModule
         }
         $labels = ['farm' => 'Farmcontroller', 'main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'];
         $groups = [
-            'overview' => ['Energieübersicht und Visualisierung', 'Energieübersicht und Visualisierung', 'overview'],
-            'battery' => ['Batterien', 'Batterie', 'battery'],
-            'wallbox' => ['Wallboxen', 'Wallbox', 'WB'],
-            'PM' => ['Leistungsmesser', 'Leistungsmesser', 'PM'],
-            'PVI' => ['Wechselrichter', 'Wechselrichter', 'PVI']
+            'overview' => ['Energieübersicht und Visualisierung', 'Energieübersicht und Visualisierung', 'overview', 10],
+            'battery' => ['Batterien', 'Batterie', 'battery', 20],
+            'PVI' => ['Wechselrichter', 'Wechselrichter', 'PVI', 30],
+            'wallbox' => ['Wallboxen', 'Wallbox', 'WB', 40],
+            'PM' => ['Leistungsmesser', 'Leistungsmesser', 'PM', 50]
         ];
         $rows = [];
         $targets = $data['targets'] ?? [];
-        foreach ($groups as $kind => [$name, $singular, $detail]) {
+        foreach ($groups as $kind => [$name, $singular, $detail, $position]) {
             $groupID = count($rows) + 1;
             $farmBattery = $kind === 'battery' && in_array('farm', $targets, true);
             $overviewTarget = $farmBattery && !isset($existing['all:battery:0']) ? 'farm' : 'all';
-            $rows[] = $this->row($overviewTarget, $kind, 0, $name . ' - Übersicht', $existing)
+            $rows[] = $this->row($overviewTarget, $kind, 0, $name . ' - Übersicht', $existing, $position)
                 + ['id' => $groupID, 'expanded' => true];
             $groupTargets = $farmBattery ? array_unique(array_merge(['main'], $targets)) : $targets;
             foreach ($groupTargets as $target) {
@@ -74,7 +74,7 @@ class E3DCKonfigurator extends IPSModule
                 }
                 $label = $labels[$target];
                 if (in_array($kind, ['overview', 'battery'], true)) {
-                    $rows[] = $this->row($target, $kind, 0, $singular . ' – ' . $label, $existing) + ['parent' => $groupID];
+                    $rows[] = $this->row($target, $kind, 0, $singular . ' – ' . $label, $existing, ++$position) + ['parent' => $groupID];
                     continue;
                 }
                 $indices = [];
@@ -91,11 +91,11 @@ class E3DCKonfigurator extends IPSModule
                 }
                 ksort($indices);
                 foreach (array_keys($indices) as $index) {
-                    $rows[] = $this->row($target, $detail, $index, $singular . ' ' . $index . ' – ' . $label, $existing)
+                    $rows[] = $this->row($target, $detail, $index, $singular . ' ' . $index . ' – ' . $label, $existing, ++$position)
                         + ['parent' => $groupID];
                 }
                 if ($kind === 'wallbox' && isset($existing[$target . ':wallbox:0'])) {
-                    $rows[] = $this->row($target, 'wallbox', 0, 'Wallbox-Übersicht – ' . $label, $existing)
+                    $rows[] = $this->row($target, 'wallbox', 0, 'Wallbox-Übersicht – ' . $label, $existing, ++$position)
                         + ['parent' => $groupID];
                 }
             }
@@ -103,10 +103,10 @@ class E3DCKonfigurator extends IPSModule
         return $rows;
     }
 
-    private function row(string $target, string $kind, int $index, string $name, array $existing): array
+    private function row(string $target, string $kind, int $index, string $name, array $existing, int $position): array
     {
         return ['name' => $name, 'instanceID' => $existing[$target . ':' . $kind . ':' . $index] ?? 0,
             'create' => ['moduleID' => '{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}', 'name' => 'E3/DC Connector - Geräte - ' . $name,
-                'configuration' => ['Target' => $target, 'Kind' => $kind, 'Index' => $index], 'location' => []]];
+                'configuration' => ['Target' => $target, 'Kind' => $kind, 'Index' => $index], 'location' => [], 'position' => $position]];
     }
 }
