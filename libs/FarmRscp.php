@@ -259,6 +259,42 @@ final class FarmRscp
         return $result;
     }
 
+    /** Read indexed AC power without depending on the advertised phase count. */
+    public function readInverterPhasePowers(string $host, int $port, string $user, string $password, int $index): array
+    {
+        if ($index < 0 || $index > 254) {
+            throw new RuntimeException('Ungültiger Wechselrichterindex.');
+        }
+        $socket = $this->openSession($host, $port, $user, $password);
+        try {
+            $device = self::element(0x02040001, 5, pack('v', $index));
+            $result = [];
+            for ($phase = 0; $phase < 3; $phase++) {
+                // Both the inverter index and the requested phase use UInt16.
+                $request = self::element(0x020AC001, 5, pack('v', $phase));
+                $reply = $this->exchange($socket, self::element(0x02040000, self::CONTAINER, $device . $request));
+                $container = $reply[0x02840000] ?? null;
+                if (($container[0] ?? null) !== self::CONTAINER) {
+                    continue;
+                }
+                $power = $container[1][0x028AC001] ?? null;
+                if (($power[0] ?? null) !== self::CONTAINER) {
+                    continue;
+                }
+                $indexField = $power[1][0x02040001] ?? null;
+                $valueField = $power[1][0x02040005] ?? null;
+                $reportedPhase = $indexField === null ? $phase : self::decodeEnergy($indexField);
+                $watts = $valueField === null ? null : self::decodeEnergy($valueField);
+                if ($reportedPhase === $phase && (is_int($watts) || is_float($watts)) && is_finite($watts)) {
+                    $result['PowerL' . ($phase + 1)] = (float) $watts;
+                }
+            }
+            return $result;
+        } finally {
+            fclose($socket);
+        }
+    }
+
     public function readAccessoryInventory(string $host, int $port, string $user, string $password): array
     {
         $entries = [];

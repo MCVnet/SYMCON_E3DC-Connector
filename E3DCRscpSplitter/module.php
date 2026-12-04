@@ -135,7 +135,9 @@ class E3DCRscpSplitter extends IPSModule
                     }
                     $accessories[$key] = [];
                     try {
-                        $accessories[$key] = $client->readDetails(...[...$endpoints[$target], $kind, $index]);
+                        $accessories[$key] = $kind === 'PVI'
+                            ? $client->readInverterPhasePowers(...[...$endpoints[$target], $index])
+                            : $client->readDetails(...[...$endpoints[$target], $kind, $index]);
                     } catch (RuntimeException $error) {
                         $this->SendDebug('RSCP Zubehör ' . $key, $error->getMessage(), 0);
                     }

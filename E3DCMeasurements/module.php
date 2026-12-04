@@ -69,7 +69,11 @@ class E3DCMeasurements extends IPSModule
         $power = $snapshot['samples'][$target] ?? [];
         if (in_array($kind, ['PM', 'WB', 'PVI'], true)) {
             $key = $target . ':' . $kind . ':' . $this->ReadPropertyInteger('Index');
-            $power = $this->phaseValues($snapshot['accessories'][$key] ?? []);
+            $response = $snapshot['accessories'][$key] ?? [];
+            $power = $kind === 'PVI' ? $response : $this->collectPhases($response);
+            if ($power !== []) {
+                $power['PowerTotal'] = array_sum($power);
+            }
         }
         if (isset($power['House'], $power['Grid']) && $power['House'] > 0) {
             $power['Autarky'] = 100 * max(0, $power['House'] - max(0, $power['Grid'])) / $power['House'];
@@ -88,6 +92,9 @@ class E3DCMeasurements extends IPSModule
         }
         $current = $updated > 0;
         $status = $current ? 'RSCP-Messwerte aktualisiert.' : 'Keine aktuellen Messwerte für diese Auswahl.';
+        if ($kind === 'PVI' && !$current) {
+            $status = 'Keine AC-Phasenwerte. RSCP-Ziel und Wechselrichterindex prüfen.';
+        }
         $this->SetValue('Current', $current);
         $this->SetValue('Status', $status);
         if ($kind === 'overview') {
@@ -101,29 +108,12 @@ class E3DCMeasurements extends IPSModule
         }
     }
 
-    private function phaseValues(array $response): array
-    {
-        $phases = $this->collectPhases($response);
-        if ($phases !== []) {
-            $phases['PowerTotal'] = array_sum($phases);
-        }
-        return $phases;
-    }
-
     private function collectPhases(array $data): array
     {
         $result = [];
         foreach ($data as $field => $value) {
             if (is_array($value)) {
-                if (preg_match('/^PVI_AC_POWER(?: \(W\))?(?: #\d+)?$/D', $field)
-                    && is_numeric($value['PVI_INDEX'] ?? null) && is_numeric($value['PVI_VALUE'] ?? null)) {
-                    $index = (int) $value['PVI_INDEX'];
-                    if ($index >= 0 && $index < 3) {
-                        $result['PowerL' . ($index + 1)] = (float) $value['PVI_VALUE'];
-                    }
-                } else {
-                    $result += $this->collectPhases($value);
-                }
+                $result += $this->collectPhases($value);
             } elseif (is_numeric($value) && preg_match('/^(?:WB_)?PM_POWER_L([123])(?: \(W\))?$/D', $field, $match)) {
                 $result['PowerL' . $match[1]] = (float) $value;
             }
