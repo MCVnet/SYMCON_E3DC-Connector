@@ -3,11 +3,11 @@
 Der E3/DC Connector bindet ein einzelnes Hauskraftwerk oder eine E3/DC-Farm mit bis zu zwei konfigurierten Hauskraftwerken an IP-Symcon an. Live-Daten, Zubehör, Tageswerte und unterstützte Steuerbefehle laufen über **lokales RSCP**. Der Connector enthält eine animierte Energiefluss-Kachel und kann eine bearbeitbare Ansicht aus nativen IPSView-Elementen erstellen.
 
 
-## Testversion mit RSCP-Splitter
+## Einrichtung ab Version 1.1
 
-Dieser Zweig enthält einen ersten lesenden Teststand für IP-Symcon 9.0. Der bisherige Modulname bleibt für vorhandene Installationen erhalten. Verwende den Testzweig auf einem separaten Testsystem, da die Bibliothek dieselbe Symcon-ID hat. Betreibe pro Anlage für den Test nur eine aktive Abfrage.
+Der Konfigurator, der RSCP-Splitter und die Geräteinstanzen bilden den empfohlenen Einstieg. Die bisherige **E3/DC Connector**-Instanz bleibt für bestehende Installationen verfügbar.
 
-1. In der Symcon-Modulverwaltung das Repository mit dem Zweig `test/rscp-splitter` hinzufügen.
+1. In der Symcon-Modulverwaltung das Repository `https://github.com/MCVnet/SYMCON_E3DC-Connector` mit dem Zweig `main` hinzufügen.
 2. **E3/DC Connector - Konfigurator** anlegen. Über seine Gateway-Konfiguration den **E3/DC Connector - Splitter** öffnen. Falls noch keine Verbindung besteht, einen Splitter anlegen und dem Konfigurator als Gateway zuordnen.
 3. Im Splitter Betriebsart, Geräte-IP, lokalen RSCP-Benutzer, Passwort und Verschlüsselungsschlüssel eintragen. Im Farmbetrieb gilt standardmäßig Port 5034 für den Farmcontroller und 5033 für Einzelgeräte. Zweites Farmgerät und abweichende Anmeldung am Einzelgeräte-Port des Farmmasters sind optional.
 4. Einstellungen übernehmen. Mit **Geräte im LAN suchen** lassen sich anhand der gespeicherten RSCP-Anmeldung Geräte suchen. Eindeutige Treffer werden ins Formular eingetragen und durch **Änderungen übernehmen** gespeichert. Im Splitter stehen außerdem **RSCP-Verbindungen testen** und **Jetzt auslesen** zur Verfügung.
@@ -16,7 +16,7 @@ Dieser Zweig enthält einen ersten lesenden Teststand für IP-Symcon 9.0. Der bi
 
 Der Splitter fragt jedes konfigurierte Ziel zentral ab. Mehrere Messinstanzen teilen sich die Antworten. Die Energieübersicht und Visualisierung sowie die Batterieübersicht nutzen im Farmbetrieb die Werte des Farmcontrollers. Die Übersichten für Zubehör zeigen die Werte je Ziel und Index. Leistungsmesser werden nicht zu einer Summe kombiniert, da Messbereiche sich überschneiden können. Zubehördetails werden standardmäßig alle 300 Sekunden gelesen, wenn eine passende Übersicht oder Einzelinstanz angelegt ist. Neue oder umgestellte Übersichten werden bei der nächsten Live-Abfrage berücksichtigt. Fehlt das Geräteinventar, startet der Splitter die Zubehörsuche automatisch, sobald eine Übersicht sie benötigt. Bei einem Detailintervall von 0 startet die Abfrage über **Details jetzt auslesen**.
 
-Unter **Energieübersicht und Visualisierung → Visualisierung** kannst du das Farbschema und eigenes CSS für die Energiefluss-Kachel einstellen. **IPSView Energiefluss anlegen oder erneuern** erzeugt unter **Visualisierung** nach der ersten erfolgreichen Live-Abfrage eine dunkle, bearbeitbare Energiefluss-Ansicht. Beim Erneuern bleibt die Objekt-ID der vom Modul erzeugten Ansicht erhalten und ihre Vorlage wird ersetzt. Der Gesamtverbrauch lässt sich in Hausverbrauch und Zusatzverbrauch aufteilen. Bei leerem Zählerfeld verwendet der Splitter einen eindeutig erkannten RSCP-Zusatzverbrauchszähler (Zählertyp 4). Starte dafür **Nach Geräten suchen** und anschließend bei Bedarf **Details jetzt auslesen**. Eine manuell gewählte Watt-Variable hat Vorrang. Erneuere die IPSView, wenn sich die Zählerzuordnung ändert. Unter **Solarprognose** kann eine vorhandene numerische Symcon-Variable mit der Tagesprognose in kWh gewählt werden. Die Prognose wird bei der Live-Aktualisierung übernommen. Ist die Quelle ungültig, zeigt **Solarprognose verfügbar** den Fehler an. Tageswerte, automatische Batteriekapazitätsabfrage und Archivmigration in die neuen Messinstanzen gehören noch zum bisherigen Connector und sind im Splitter-Teststand ausgenommen.
+Unter **Energieübersicht und Visualisierung → Visualisierung** kannst du das Farbschema und eigenes CSS für die Energiefluss-Kachel einstellen. **IPSView Energiefluss anlegen oder erneuern** erzeugt unter **Visualisierung** nach der ersten erfolgreichen Live-Abfrage eine dunkle, bearbeitbare Energiefluss-Ansicht. Beim Erneuern bleibt die Objekt-ID der vom Modul erzeugten Ansicht erhalten und ihre Vorlage wird ersetzt. Der Gesamtverbrauch lässt sich in Hausverbrauch und Zusatzverbrauch aufteilen. Bei leerem Zählerfeld verwendet der Splitter einen eindeutig erkannten RSCP-Zusatzverbrauchszähler (Zählertyp 4). Starte dafür **Nach Geräten suchen** und anschließend bei Bedarf **Details jetzt auslesen**. Eine manuell gewählte Watt-Variable hat Vorrang. Erneuere die IPSView, wenn sich die Zählerzuordnung ändert. Unter **Solarprognose** kann eine vorhandene numerische Symcon-Variable mit der Tagesprognose in kWh gewählt werden. Die Prognose wird bei der Live-Aktualisierung übernommen. Ist die Quelle ungültig, zeigt **Solarprognose verfügbar** den Fehler an. Tageswerte und automatische Batteriekapazitätsabfrage sind in der bisherigen Connector-Instanz verfügbar. Die Aufteilung auf neue Geräteinstanzen übernimmt bestehende Variablen-IDs und Archive nicht automatisch.
 
 ### Batteriesteuerung und Sperrzeiten
 
@@ -44,7 +44,9 @@ Im Konfigurator ist die Hauptzeile **Batterien - Übersicht** die Batterieübers
 - Für die native IPSView-Ansicht ein eingerichteter IPSView Designer. Die Vorlage verwendet Steuerelemente und ein Datenformat von **IPSView 6.5**.
 - Die vom Gerät gelieferten Daten und erlaubten Schreibbefehle hängen von Modell, Firmware, Betriebsart und Benutzerrechten ab. Das E3/DC one wurde mit dem Connector erfolgreich im Einzelbetrieb und in einer Farm mit zwei E3/DC one getestet. Weitere Modelle können einen anderen Funktionsumfang liefern.
 
-## Installation und Einrichtung
+## Bestehende Installationen mit der bisherigen Connector-Instanz
+
+Die folgenden Abschnitte beschreiben die bisherige Instanz **E3/DC Connector** und ihre Skripte. Wer auf die Geräteinstanzen umstellt, kann die vorhandene Instanz für ihre Archive behalten und die regelmäßige Abfrage dort deaktivieren, sobald der Splitter läuft. Für benannte Sperrzeiten mit mehreren Zeitfenstern die RSCP-V2-Funktion der neuen Batterieinstanzen verwenden. Ältere V1-Schreibbefehle können zusätzliche V2-Zeitfenster verändern.
 
 1. In der Symcon-**Modulverwaltung** das Repository `https://github.com/MCVnet/SYMCON_E3DC-Connector` hinzufügen. Der Entwicklungszweig ist `main`.
 2. Im Objektbaum eine Instanz **E3/DC Connector** erstellen und **Instanz aktiv** einschalten.
@@ -155,6 +157,9 @@ In der Instanz sind unter **RSCP-Ladeeinstellungen** unter anderem Lade- und Ent
 
 ## Aufbau des Quellcodes
 
+- `E3DCSplitter/module.php` verwaltet die zentrale RSCP-Verbindung, die Abfragen und die Schreibbefehle.
+- `E3DCKonfigurator/module.php` erzeugt die Installationsübersicht für Farm und Einzelgeräte.
+- `E3DCDevice/module.php` veröffentlicht die Mess-, Steuerungs- und Visualisierungsdaten der jeweiligen Geräteinstanz.
 - `E3DCConnector/module.php` verwaltet die Betriebsart, Symcon-Objekte, Timer, Variablen und Schreibfreigabe.
 - `E3DCConnector/form.json` definiert die Instanzkonfiguration und ihre Aktionen.
 - `libs/FarmRscp.php` implementiert den lokalen RSCP-Transport, Authentifizierung, Dekodierung und Geräteabfragen.

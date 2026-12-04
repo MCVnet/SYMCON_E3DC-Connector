@@ -65,21 +65,20 @@ class E3DCDevice extends IPSModule
                 IPS_SetHidden($id, true);
             }
         }
-        $this->applyBatteryCapacity();
-        $this->publishSolarForecast();
         if ($kind !== 'overview') {
             $this->visualizationMeter([], null);
             $this->SetBuffer('VisualizationMeterCurrent', '');
         }
-        $this->updateMeasurements([]);
+        // Use the available snapshot on reconfiguration instead of publishing an empty one first.
+        $snapshot = [];
         if ($this->HasActiveParent()) {
             $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
             $snapshot = is_string($reply) ? (json_decode($reply, true)['snapshot'] ?? []) : [];
-            if (is_array($snapshot)) {
-                $this->applyBatteryCapacity($snapshot);
-                $this->updateMeasurements($snapshot);
-            }
         }
+        $snapshot = is_array($snapshot) ? $snapshot : [];
+        $this->applyBatteryCapacity($snapshot);
+        $this->publishSolarForecast();
+        $this->updateMeasurements($snapshot);
     }
 
     public function GetConfigurationForm(): string
