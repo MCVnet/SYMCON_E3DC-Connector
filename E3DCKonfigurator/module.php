@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-class E3DCSetup extends IPSModule
+class E3DCKonfigurator extends IPSModule
 {
     public function ApplyChanges()
     {
