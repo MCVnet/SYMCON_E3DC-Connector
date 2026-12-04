@@ -13,12 +13,13 @@ final class IpsViewEnergyFlow
     public static function render(int $media, string $name, array $ids, ?string $meterName): string
     {
         $hasMeter = $meterName !== null;
-        $ink = self::color(22, 41, 56);
-        $muted = self::color(63, 83, 102);
-        $green = self::color(0, 128, 102);
-        $blue = self::color(13, 103, 172);
-        $purple = self::color(112, 72, 173);
-        $orange = self::color(151, 75, 10);
+        $ink = self::color(231, 241, 252);
+        $background = self::color(11, 25, 43);
+        $muted = self::color(164, 196, 218);
+        $green = self::color(103, 217, 183);
+        $blue = self::color(118, 184, 245);
+        $purple = self::color(198, 155, 236);
+        $orange = self::color(251, 176, 112);
         $controls = [];
         $control = static function (string $type, string $label, int $x, int $y, int $width, int $height, array $properties = []) use (&$controls): void {
             $index = count($controls);
@@ -35,8 +36,8 @@ final class IpsViewEnergyFlow
                 'Suffix' => $suffix, 'Digits' => $digits, 'Widget' => ['grididx' => '-1']
             ]);
         };
-        $card = static function (string $label, int $x, int $y, int $id, array $accent, array $tint, string $unit = ' W') use ($control, $text, $ink): void {
-            $control('IPSShapeRect', $label . ' Fläche', $x, $y, 196, 94, [
+        $card = static function (string $label, int $x, int $y, int $id, array $accent, array $tint, string $unit = ' W', int $height = 94) use ($control, $text, $ink): void {
+            $control('IPSShapeRect', $label . ' Fläche', $x, $y, 196, $height, [
                 'BackColor1' => $tint, 'BorderColor1' => $accent, 'BW' => 1,
                 'CR1' => 14, 'CR2' => 14, 'CR3' => 14, 'CR4' => 14,
                 'ItemLayer' => 1
@@ -65,15 +66,15 @@ final class IpsViewEnergyFlow
         };
 
         $text('Energiefluss', 36, 24, 888, 56, 32, $ink);
-        $card('PV-Erzeugung', 382, 94, $ids['PV'], $green, self::color(226, 245, 238));
-        $card('Netz', 44, 258, $ids['Grid'], $blue, self::color(227, 239, 250));
-        $card('Batterie', 720, 258, $ids['Battery'], $purple, self::color(241, 233, 250));
-        $card('Wallbox', 44, 468, $ids['Wallbox'], $blue, self::color(227, 239, 250));
-        $card($hasMeter ? 'Verbrauch gesamt' : 'Hausverbrauch', 382, 468, $ids['Consumption'], $orange, self::color(252, 241, 226));
+        $card('PV-Erzeugung', 382, 94, $ids['PV'], $green, self::color(16, 51, 53));
+        $card('Netz', 44, 258, $ids['Grid'], $blue, self::color(21, 44, 71));
+        $card('Batterie', 720, 258, $ids['Battery'], $purple, self::color(44, 32, 63), ' W', 160);
+        $card('Wallbox', 44, 468, $ids['Wallbox'], $blue, self::color(21, 44, 71));
+        $card($hasMeter ? 'Verbrauch gesamt' : 'Hausverbrauch', 382, 468, $ids['Consumption'], $orange, self::color(58, 39, 29));
         $text('Ladezustand', 730, 361, 176, 25, 15, $muted);
         $text('Ladezustand Livewert', 730, 387, 176, 31, 21, $ink, $ids['SOC'], ' %');
         $control('IPSShapeCircle', 'Autarkie Kreis', 397, 222, 166, 166, [
-            'BackColor1' => self::color(248, 252, 250), 'BorderColor1' => $green, 'BW' => 5,
+            'BackColor1' => self::color(16, 51, 53), 'BorderColor1' => $green, 'BW' => 5,
             'ItemLayer' => 1
         ]);
         $text($ids['Autarky'] > 0 ? 'Autarkie Livewert' : '–', 410, 265, 140, 52, 33, $ink, $ids['Autarky'], ' %', 0, 5);
@@ -86,8 +87,8 @@ final class IpsViewEnergyFlow
         $flow('Wallbox quer', $ids['Wallbox'], 142, 369, 303, 18, 12, $blue, false);
         $flow('Wallbox', $ids['Wallbox'], 133, 378, 18, 90, 22, $blue);
         if ($hasMeter) {
-            $card('Hausverbrauch', 382, 660, $ids['House'], $orange, self::color(252, 241, 226));
-            $card($meterName, 720, 660, $ids['Meter'], $orange, self::color(252, 241, 226));
+            $card('Hausverbrauch', 382, 660, $ids['House'], $orange, self::color(58, 39, 29));
+            $card($meterName, 720, 660, $ids['Meter'], $orange, self::color(58, 39, 29));
             $flow('Hausverbrauch', $ids['House'], 471, 562, 18, 98, 22, $orange);
             $flow($meterName . ' quer', $ids['Meter'], 480, 601, 338, 18, 2, $orange, false);
             $flow($meterName, $ids['Meter'], 809, 610, 18, 50, 22, $orange);
@@ -107,7 +108,7 @@ final class IpsViewEnergyFlow
             'CurrentPageName' => 'Energiefluss', 'CurrentCustomName' => '', 'ItemID' => count($controls) + 1,
             'PageHistory' => [], 'CustomHistory' => [], 'ZoomLevel' => 100, 'LruIDs' => [], 'GroupIDs' => (object) [],
             'DesignerPanelTabIdxs' => [0, 0, 0, 0, 0],
-            'ColorView' => self::color(248, 250, 252), 'ColorPage' => self::color(248, 250, 252),
+            'ColorView' => $background, 'ColorPage' => $background,
             'ColorText' => $ink, 'DefaultFontFamily' => '', 'DefaultFontSize' => 16,
             'Images' => [], 'Colors' => [], 'VirtualIDs' => [], 'AppWidgets' => [], 'UsedIDs' => (object) $used,
             'Pages' => [[

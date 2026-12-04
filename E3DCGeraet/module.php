@@ -29,6 +29,8 @@ class E3DCGeraet extends IPSModule
         $this->RegisterPropertyInteger('Index', 0);
         $this->RegisterPropertyString('Theme', 'light');
         $this->RegisterPropertyString('EnergyFlowCss', '');
+        $this->RegisterPropertyInteger('VisualizationMeter', 0);
+        $this->RegisterPropertyString('VisualizationMeterName', 'Zusatzverbrauch');
         $this->RegisterPropertyBoolean('ExposeDeviceDetails', false);
         $this->RegisterPropertyBoolean('AllowBatteryWrites', false);
         $this->RegisterPropertyInteger('ForecastSource', 0);
@@ -65,6 +67,11 @@ class E3DCGeraet extends IPSModule
         }
         $this->applyBatteryCapacity();
         $this->publishSolarForecast();
+        $meter = @IPS_GetObjectIDByIdent('HouseWithoutMeter', $this->InstanceID);
+        if ($meter !== false && IPS_VariableExists($meter)) {
+            IPS_SetHidden($meter, $this->ReadPropertyString('Kind') !== 'overview'
+                || $this->ReadPropertyInteger('VisualizationMeter') <= 0);
+        }
         $this->updateMeasurements([]);
         if ($this->HasActiveParent()) {
             $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
@@ -237,8 +244,9 @@ class E3DCGeraet extends IPSModule
         $this->SetValue('Status', $status);
         if ($kind === 'overview') {
             $this->RegisterVariableString('EnergyFlow', 'Energiefluss', '~HTMLBox', 100);
+            $meter = $this->visualizationMeter($power);
             $html = \E3DCConnector\EnergyFlowTile::render($power, $power['Autarky'] ?? null,
-                isset($power['SOC']) ? (float) $power['SOC'] : null, null, $status,
+                isset($power['SOC']) ? (float) $power['SOC'] : null, $meter, $status,
                 $this->ReadPropertyString('Theme'), $this->ReadPropertyString('EnergyFlowCss'));
             if ($this->GetValue('EnergyFlow') !== $html) {
                 $this->SetValue('EnergyFlow', $html);
@@ -306,6 +314,21 @@ class E3DCGeraet extends IPSModule
         }
     }
 
+    /** The selected submeter is already included in the system's consumption reading. */
+    private function visualizationMeter(array $power): ?array
+    {
+        $source = $this->ReadPropertyInteger('VisualizationMeter');
+        $validSource = $source > 0 && IPS_VariableExists($source) && IPS_GetParent($source) !== $this->InstanceID;
+        $value = $validSource ? GetValue($source) : null;
+        if ((!is_int($value) && !is_float($value)) || !is_finite($value) || $value < 0 || !isset($power['House'])) {
+            return null;
+        }
+        $this->RegisterVariableFloat('HouseWithoutMeter', 'Hausverbrauch ohne Zusatzverbrauch (W)', '', 130);
+        $this->SetValue('HouseWithoutMeter', max(0.0, $power['House'] - $value));
+        $name = trim($this->ReadPropertyString('VisualizationMeterName')) ?: 'Zusatzverbrauch';
+        return [$source, (float) $value, $name];
+    }
+
     /** Create an editable native IPSView using this instance's live variables. */
     public function CreateIpsView(): string
     {
@@ -322,10 +345,9 @@ class E3DCGeraet extends IPSModule
         try {
             $ident = 'IpsViewEnergyFlow';
             $existing = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
-            if ($existing !== false) {
-                return IPS_MediaExists($existing)
-                    ? 'Die IPSView ist bereits vorhanden (Objekt-ID ' . $existing . ').'
-                    : 'Die Kennung für die IPSView ist bereits belegt.';
+            if ($existing !== false && (!IPS_MediaExists($existing)
+                || IPS_GetMedia($existing)['MediaType'] !== MEDIATYPE_IPSVIEW)) {
+                return 'Die Kennung für die IPSView ist bereits belegt.';
             }
             $ids = [];
             foreach (['PV' => 'PV', 'Grid' => 'Grid', 'Battery' => 'Battery', 'Wallbox' => 'WallboxPower',
@@ -337,6 +359,20 @@ class E3DCGeraet extends IPSModule
                 return 'Zuerst Live-Werte der Energieübersicht auslesen.';
             }
 
+            $meterName = null;
+            $consumption = GetValue($ids['Consumption']);
+            $meter = $this->visualizationMeter(['House' => $consumption]);
+            if ($meter !== null) {
+                [$ids['Meter'], , $meterName] = $meter;
+                $ids['House'] = $this->GetIDForIdent('HouseWithoutMeter');
+            }
+            if ($existing !== false) {
+                $name = IPS_GetName($existing);
+                $content = \E3DCConnector\IpsViewEnergyFlow::render($existing, $name, $ids, $meterName);
+                return IPS_SetMediaContent($existing, base64_encode($content))
+                    ? 'Die Modul-IPSView wurde erneuert (Objekt-ID ' . $existing . ').'
+                    : 'Die Modul-IPSView konnte nicht erneuert werden.';
+            }
             $media = IPS_CreateMedia(MEDIATYPE_IPSVIEW);
             if ($media <= 0) {
                 return 'Das IPSView-Medienobjekt konnte nicht angelegt werden.';
@@ -344,7 +380,7 @@ class E3DCGeraet extends IPSModule
             $name = 'E3/DC Energiefluss';
             $saved = false;
             try {
-                $content = \E3DCConnector\IpsViewEnergyFlow::render($media, $name, $ids, null);
+                $content = \E3DCConnector\IpsViewEnergyFlow::render($media, $name, $ids, $meterName);
                 $saved = IPS_SetMediaFile($media, 'media/' . $media . '.ipsView', false)
                     && IPS_SetMediaContent($media, base64_encode($content))
                     && IPS_SetName($media, $name)

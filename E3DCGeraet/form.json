@@ -80,6 +80,11 @@
       "visible": false,
       "items": [
         {
+          "type": "Label",
+          "caption": "Kachel und WebFront",
+          "bold": true
+        },
+        {
           "type": "Select",
           "name": "Theme",
           "caption": "Farbschema der Energiefluss-Kachel",
@@ -103,6 +108,28 @@
           "name": "EnergyFlowCss",
           "caption": "Eigenes CSS für die Energiefluss-Kachel",
           "multiline": true
+        },
+        {
+          "type": "Label",
+          "caption": "IPSView",
+          "bold": true
+        },
+        {
+          "type": "Button",
+          "name": "IpsViewAction",
+          "caption": "IPSView Energiefluss anlegen oder erneuern",
+          "onClick": "echo E3DCM_CreateIpsView($id);",
+          "confirm": "Die vom Modul angelegte IPSView wird neu erzeugt. Eigene Änderungen an dieser Modulansicht werden dabei überschrieben. Fortfahren?"
+        },
+        {
+          "type": "SelectVariable",
+          "name": "VisualizationMeter",
+          "caption": "Zusatzverbrauchszähler für den Energiefluss (W, optional)"
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "VisualizationMeterName",
+          "caption": "Anzeigename des Zusatzverbrauchers"
         }
       ]
     },
@@ -144,13 +171,6 @@
     }
   ],
   "actions": [
-    {
-      "type": "Button",
-      "name": "IpsViewAction",
-      "caption": "IPSView Energiefluss anlegen",
-      "visible": false,
-      "onClick": "echo E3DCM_CreateIpsView($id);"
-    },
     {
       "type": "ExpansionPanel",
       "caption": "RSCP-Ladeeinstellungen",
