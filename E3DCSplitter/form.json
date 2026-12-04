@@ -183,11 +183,6 @@
         },
         {
           "type": "Button",
-          "caption": "Zubehör suchen",
-          "onClick": "echo E3DCS_ScanAccessories($id);"
-        },
-        {
-          "type": "Button",
           "caption": "Dokumentation auf GitHub",
           "link": true,
           "onClick": "echo 'https://github.com/MCVnet/SYMCON_E3DC-Connector/tree/test/rscp-splitter#testversion-mit-rscp-splitter';"
