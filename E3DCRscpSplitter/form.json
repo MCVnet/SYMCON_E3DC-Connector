@@ -1,0 +1,117 @@
+{
+  "elements": [
+    {
+      "type": "CheckBox",
+      "name": "Active",
+      "caption": "Abfrage aktiv"
+    },
+    {
+      "type": "Select",
+      "name": "Mode",
+      "caption": "Betriebsart",
+      "options": [
+        {
+          "caption": "Einzelgerät",
+          "value": "single"
+        },
+        {
+          "caption": "Farm",
+          "value": "farm"
+        }
+      ]
+    },
+    {
+      "type": "ValidationTextBox",
+      "name": "Host",
+      "caption": "IP des Hauptgeräts oder Farmcontrollers"
+    },
+    {
+      "type": "ValidationTextBox",
+      "name": "Peer",
+      "caption": "IP des zweiten Farmgeräts (optional)"
+    },
+    {
+      "type": "ValidationTextBox",
+      "name": "User",
+      "caption": "Lokaler RSCP-Benutzer"
+    },
+    {
+      "type": "PasswordTextBox",
+      "name": "Password",
+      "caption": "RSCP-Benutzerpasswort"
+    },
+    {
+      "type": "PasswordTextBox",
+      "name": "Key",
+      "caption": "RSCP-Verschlüsselungsschlüssel"
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "Weitere RSCP-Einstellungen",
+      "items": [
+        {
+          "type": "Label",
+          "caption": "Im Farmbetrieb können Zugangsdaten für die lokale Abfrage des Farmmasters als Einzelgerät hinterlegt werden."
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "MasterUser",
+          "caption": "Benutzer am Einzelgeräte-Port des Farmmasters"
+        },
+        {
+          "type": "PasswordTextBox",
+          "name": "MasterPassword",
+          "caption": "Passwort am Einzelgeräte-Port des Farmmasters"
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "DevicePort",
+          "caption": "Einzelgeräte-Port",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "FarmPort",
+          "caption": "Farmcontroller-Port",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "Interval",
+          "caption": "Abfrageintervall (Sekunden)",
+          "minimum": 5,
+          "maximum": 3600
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "RowLayout",
+      "items": [
+        {
+          "type": "Button",
+          "caption": "Jetzt auslesen",
+          "onClick": "E3DCS_Poll($id);"
+        },
+        {
+          "type": "Button",
+          "caption": "Zubehör suchen",
+          "onClick": "echo E3DCS_ScanAccessories($id);"
+        },
+        {
+          "type": "Button",
+          "caption": "Dokumentation auf GitHub",
+          "link": true,
+          "onClick": "echo 'https://github.com/MCVnet/SYMCON_E3DC-Connector/tree/test/rscp-splitter#testversion-mit-rscp-splitter';"
+        }
+      ]
+    },
+    {
+      "type": "Label",
+      "caption": "Autor des Moduls – Matthias Vogel"
+    }
+  ]
+}

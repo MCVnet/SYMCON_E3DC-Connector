@@ -1,0 +1,17 @@
+{
+  "id": "{FBE39AE9-665A-4C72-9735-0182FB22AD34}",
+  "name": "E3DCRscpSplitter",
+  "type": 2,
+  "vendor": "E3/DC",
+  "aliases": [
+    "E3/DC RSCP-Splitter"
+  ],
+  "parentRequirements": [],
+  "childRequirements": [
+    "{1FE755F3-0303-4986-A350-855E2C2B7712}"
+  ],
+  "implemented": [
+    "{52F4A911-7B99-46ED-B7EF-24E203F91619}"
+  ],
+  "prefix": "E3DCS"
+}

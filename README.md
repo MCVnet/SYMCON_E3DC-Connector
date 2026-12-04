@@ -2,6 +2,22 @@
 
 Der E3/DC Connector bindet ein einzelnes Hauskraftwerk oder eine E3/DC-Farm mit bis zu zwei konfigurierten Hauskraftwerken an IP-Symcon an. Live-Daten, Zubehör, Tageswerte und unterstützte Steuerbefehle laufen über **lokales RSCP**. Der Connector enthält eine animierte Energiefluss-Kachel und kann eine bearbeitbare Ansicht aus nativen IPSView-Elementen erstellen.
 
+
+## Testversion mit RSCP-Splitter
+
+Dieser Zweig enthält einen ersten lesenden Teststand für IP-Symcon 9.0. Der bisherige Modulname bleibt für vorhandene Installationen erhalten. Verwende den Testzweig auf einem separaten Testsystem, da die Bibliothek dieselbe Symcon-ID hat. Betreibe pro Anlage für den Test nur eine aktive Abfrage.
+
+1. In der Symcon-Modulverwaltung das Repository mit dem Zweig `test/rscp-splitter` hinzufügen.
+2. **E3/DC Konfigurator** anlegen. Über seine Gateway-Konfiguration den **E3/DC RSCP-Splitter** öffnen. Falls noch keine Verbindung besteht, einen Splitter anlegen und dem Konfigurator als Gateway zuordnen.
+3. Im Splitter Betriebsart, Geräte-IP, lokalen RSCP-Benutzer, Passwort und Verschlüsselungsschlüssel eintragen. Im Farmbetrieb gilt standardmäßig Port 5034 für den Farmcontroller und 5033 für Einzelgeräte. Zweites Farmgerät und abweichende Anmeldung am Einzelgeräte-Port des Farmmasters sind optional.
+4. Einstellungen übernehmen. Bei Bedarf **Jetzt auslesen** und **Zubehör suchen** im Splitter ausführen. Den Konfigurator anschließend erneut öffnen.
+5. Im Konfigurator die gewünschten Messinstanzen anlegen. Beginne mit **Energieübersicht – Hauptgerät** im Einzelbetrieb oder **Energieübersicht – Farmcontroller** im Farmbetrieb. Ergänze bei Bedarf Batterie, Wallbox oder einen erkannten Leistungsmesser.
+6. Prüfe **Messwerte aktuell**, die Leistungswerte und die Variable **Energiefluss**. Alle Variablen liegen direkt unter der jeweiligen Messinstanz.
+
+Der Splitter fragt jedes konfigurierte Ziel zentral ab. Mehrere Messinstanzen teilen sich die Antworten. Gefundene Leistungsmesser und Wallboxen werden nur laufend im Detail abgefragt, wenn eine zugehörige Messinstanz angelegt ist. Der Konfigurator erstellt Messinstanzen nach Auswahl des Nutzers.
+
+Im neuen Aufbau sind die Live-Messwerte und die Kachel testbar. Tageswerte, Batteriekapazität, native IPSView-Erstellung, Schreibbefehle und Archivmigration in die neuen Messinstanzen gehören noch zum bisherigen Connector und sind im Splitter-Teststand ausgenommen.
+
 ## Voraussetzungen
 
 - IP-Symcon ab **9.0** und ein vom Symcon-Server erreichbares E3/DC-Gerät mit lokalem RSCP.

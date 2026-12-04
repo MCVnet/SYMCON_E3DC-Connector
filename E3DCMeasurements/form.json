@@ -1,0 +1,76 @@
+{
+  "elements": [
+    {
+      "type": "Select",
+      "name": "Kind",
+      "caption": "Messwerte",
+      "options": [
+        {
+          "caption": "Energieübersicht",
+          "value": "overview"
+        },
+        {
+          "caption": "Batterie",
+          "value": "battery"
+        },
+        {
+          "caption": "Wallbox-Übersicht",
+          "value": "wallbox"
+        },
+        {
+          "caption": "Leistungsmesser",
+          "value": "PM"
+        },
+        {
+          "caption": "Wallbox am RSCP-Index",
+          "value": "WB"
+        }
+      ]
+    },
+    {
+      "type": "Select",
+      "name": "Target",
+      "caption": "RSCP-Ziel",
+      "options": [
+        {
+          "caption": "Hauptgerät",
+          "value": "main"
+        },
+        {
+          "caption": "Farmcontroller",
+          "value": "farm"
+        },
+        {
+          "caption": "Zweites Farmgerät",
+          "value": "peer"
+        }
+      ]
+    },
+    {
+      "type": "NumberSpinner",
+      "name": "Index",
+      "caption": "RSCP-Index für Zubehör",
+      "minimum": 0,
+      "maximum": 254
+    },
+    {
+      "type": "Select",
+      "name": "Theme",
+      "caption": "Farbschema der Energiefluss-Kachel",
+      "options": [
+        {
+          "caption": "Hell",
+          "value": "light"
+        },
+        {
+          "caption": "Dunkel",
+          "value": "dark"
+        },
+        {
+          "caption": "Automatisch",
+          "value": "auto"
+        }
+      ]
+    }
+  ]
+}

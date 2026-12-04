@@ -1,0 +1,17 @@
+{
+  "id": "{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}",
+  "name": "E3DCMeasurements",
+  "type": 3,
+  "vendor": "E3/DC",
+  "aliases": [
+    "E3/DC Messwerte"
+  ],
+  "parentRequirements": [
+    "{52F4A911-7B99-46ED-B7EF-24E203F91619}"
+  ],
+  "childRequirements": [],
+  "implemented": [
+    "{1FE755F3-0303-4986-A350-855E2C2B7712}"
+  ],
+  "prefix": "E3DCM"
+}
