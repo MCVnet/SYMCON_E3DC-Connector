@@ -142,7 +142,7 @@ class E3DCDevice extends IPSModule
     public function LoadNamedBatteryIdlePeriods(string $target): void
     {
         $this->UpdateFormField('NamedIdleWrite', 'enabled', false);
-        $this->UpdateFormField('NamedIdleList', 'values', []);
+        $this->UpdateFormField('NamedIdleList', 'values', '[]');
         try {
             if (!$this->HasActiveParent()) {
                 throw new RuntimeException('Der RSCP-Splitter ist nicht aktiv.');
@@ -169,7 +169,7 @@ class E3DCDevice extends IPSModule
                     ];
                 }
             }
-            $this->UpdateFormField('NamedIdleList', 'values', $rows);
+            $this->UpdateFormField('NamedIdleList', 'values', json_encode($rows, JSON_THROW_ON_ERROR));
             $this->UpdateFormField('NamedIdleStatus', 'caption', $rows === []
                 ? 'Das Gerät meldet keine RSCP-V2-Sperrzeiten.'
                 : 'Sperrzeiten vom Gerät gelesen.');
