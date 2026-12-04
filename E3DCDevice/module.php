@@ -161,7 +161,7 @@ class E3DCDevice extends IPSModule
                     }
                     $rows[] = [
                         'Device' => $member === 'main' ? 'Hauptgerät' : 'Zweites Farmgerät',
-                        'Description' => $entry['name'],
+                        'Description' => $entry['name'] === '' ? 'Ohne Beschreibung' : $entry['name'],
                         'Type' => $entry['type'] === 0 ? 'Laden' : ($entry['type'] === 1 ? 'Entladen' : 'Typ ' . $entry['type']),
                         'Days' => implode(', ', $days),
                         'Window' => gmdate('H:i:s', $entry['start']) . '–' . gmdate('H:i:s', $entry['end']),

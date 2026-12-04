@@ -522,12 +522,30 @@ final class FarmRscp
             }
             $values = [];
             foreach (self::PERIOD_FIELDS as $key => [$fieldTag, $type]) {
+                // Older, unnamed rules can be returned through the V2 command.
+                if ($key === 'name' && !isset($fields[$fieldTag])) {
+                    $values[$key] = '';
+                    continue;
+                }
                 [$actualType, $bytes] = $fields[$fieldTag] ?? [null, ''];
-                if ($actualType !== $type || ($type !== 13 && strlen($bytes) !== ($type === 7 ? 4 : 1))) {
-                    throw new RuntimeException('Unvollständige RSCP-V2-Sperrzeit vom Gerät empfangen.');
+                $length = is_string($bytes) ? strlen($bytes) : -1;
+                $valid = match ($type) {
+                    13 => $actualType === 13 && $length >= 0,
+                    1 => in_array($actualType, [1, 2, 3], true) && $length === 1 && ord($bytes) <= 1,
+                    3 => in_array($actualType, [2, 3], true) && $length === 1,
+                    7 => in_array($actualType, [6, 7], true) && $length === 4
+                };
+                if (!$valid) {
+                    throw new RuntimeException(sprintf(
+                        'RSCP-V2-Sperrzeit %d: Feld %s (0x%08X) %s.',
+                        count($entries) + 1,
+                        $key,
+                        $fieldTag,
+                        $actualType === null ? 'fehlt' : sprintf('hat Typ %d, Länge %d', $actualType, $length)
+                    ));
                 }
                 $values[$key] = match ($type) {
-                    13 => $bytes,
+                    13 => rtrim($bytes, "\0"),
                     7 => unpack('V', $bytes)[1],
                     default => ord($bytes)
                 };

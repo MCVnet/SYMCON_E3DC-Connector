@@ -400,7 +400,12 @@ class E3DCSplitter extends IPSModule
                 if (!isset($endpoints[$member])) {
                     throw new RuntimeException('Das gewählte Einzelgerät ist im Splitter nicht eingerichtet.');
                 }
-                $result[$member] = $client->readNamedIdlePeriods(...$endpoints[$member]);
+                try {
+                    $result[$member] = $client->readNamedIdlePeriods(...$endpoints[$member]);
+                } catch (RuntimeException $error) {
+                    $label = $member === 'main' ? 'Hauptgerät' : 'Zweites Farmgerät';
+                    throw new RuntimeException($label . ' – ' . $error->getMessage(), 0, $error);
+                }
             }
             return json_encode($result, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
         } finally {
