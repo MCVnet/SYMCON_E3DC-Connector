@@ -65,7 +65,7 @@ class E3DCSetup extends IPSModule
             $groupID = count($rows) + 1;
             $farmBattery = $kind === 'battery' && in_array('farm', $targets, true);
             $overviewTarget = $farmBattery && !isset($existing['all:battery:0']) ? 'farm' : 'all';
-            $rows[] = $this->row($overviewTarget, $kind, 0, $farmBattery ? $name . ' – Farmcontroller' : $name, $existing)
+            $rows[] = $this->row($overviewTarget, $kind, 0, $name . ' - Übersicht', $existing)
                 + ['id' => $groupID, 'expanded' => true];
             $groupTargets = $farmBattery ? array_unique(array_merge(['main'], $targets)) : $targets;
             foreach ($groupTargets as $target) {
