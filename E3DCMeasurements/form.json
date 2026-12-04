@@ -37,6 +37,10 @@
       "caption": "RSCP-Ziel",
       "options": [
         {
+          "caption": "Anlagenübersicht",
+          "value": "all"
+        },
+        {
           "caption": "Hauptgerät",
           "value": "main"
         },

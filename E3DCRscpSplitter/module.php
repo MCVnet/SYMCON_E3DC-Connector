@@ -24,13 +24,13 @@ class E3DCRscpSplitter extends IPSModule
         $this->RegisterPropertyInteger('DevicePort', 5033);
         $this->RegisterPropertyInteger('FarmPort', 5034);
         $this->RegisterPropertyInteger('Interval', 15);
+        $this->RegisterAttributeString('Inventory', '{}');
         $this->RegisterTimer('Poll', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCS_Poll($_IPS["TARGET"]); }');
     }
 
     public function ApplyChanges()
     {
         parent::ApplyChanges();
-        $this->SetBuffer('Inventory', '{}');
         $this->SetBuffer('Details', '{}');
         $this->SetBuffer('LastDetailRead', '0');
         $this->publish(['samples' => [], 'status' => 'Warte auf RSCP-Messwerte.']);
@@ -75,7 +75,7 @@ class E3DCRscpSplitter extends IPSModule
         }
         return json_encode([
             'targets' => array_keys($this->endpoints()),
-            'inventory' => json_decode($this->GetBuffer('Inventory'), true) ?? [],
+            'inventory' => $this->inventory(),
             'snapshot' => json_decode($this->GetBuffer('Snapshot'), true) ?? []
         ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     }
@@ -119,20 +119,7 @@ class E3DCRscpSplitter extends IPSModule
             if ($manualDetails || ($interval > 0 && time() - (int) $this->GetBuffer('LastDetailRead') >= $interval)) {
                 // Query each configured accessory at most once, even with multiple subscribers.
                 $accessories = [];
-                foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
-                    if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID) {
-                        continue;
-                    }
-                    $kind = IPS_GetProperty($id, 'Kind');
-                    $target = IPS_GetProperty($id, 'Target');
-                    $index = IPS_GetProperty($id, 'Index');
-                    if (!in_array($kind, ['PM', 'WB', 'PVI'], true) || !isset($endpoints[$target]) || $index < 0 || $index > 254) {
-                        continue;
-                    }
-                    $key = $target . ':' . $kind . ':' . $index;
-                    if (array_key_exists($key, $accessories)) {
-                        continue;
-                    }
+                foreach ($this->accessoryRequests($endpoints) as $key => [$target, $kind, $index]) {
                     $accessories[$key] = [];
                     try {
                         $accessories[$key] = $kind === 'PVI'
@@ -145,11 +132,54 @@ class E3DCRscpSplitter extends IPSModule
                 $this->SetBuffer('Details', json_encode($accessories, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
                 $this->SetBuffer('LastDetailRead', (string) time());
             }
-            $this->publish(['samples' => $samples, 'accessories' => $accessories,
+            $this->publish(['primary' => isset($endpoints['farm']) ? 'farm' : 'main',
+                'samples' => $samples, 'accessories' => $accessories,
                 'status' => $samples === [] ? 'Keine RSCP-Livewerte empfangen.' : 'Live-Abfrage abgeschlossen.']);
         } finally {
             IPS_SemaphoreLeave($lock);
         }
+    }
+
+    private function accessoryRequests(array $endpoints): array
+    {
+        $requests = [];
+        $inventory = $this->inventory();
+        foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
+            if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID) {
+                continue;
+            }
+            $kind = IPS_GetProperty($id, 'Kind');
+            $target = IPS_GetProperty($id, 'Target');
+            $index = IPS_GetProperty($id, 'Index');
+            if ($target !== 'all') {
+                if (isset($endpoints[$target]) && in_array($kind, ['PM', 'WB', 'PVI'], true)
+                    && $index >= 0 && $index <= 254) {
+                    $requests[$target . ':' . $kind . ':' . $index] = [$target, $kind, $index];
+                }
+                continue;
+            }
+            $detail = $kind === 'wallbox' ? 'WB' : $kind;
+            foreach ($inventory as $device => $entries) {
+                foreach ($entries as [$detected, $deviceIndex]) {
+                    if ($detected === $detail && isset($endpoints[$device])) {
+                        $requests[$device . ':' . $detail . ':' . $deviceIndex] = [$device, $detail, $deviceIndex];
+                    }
+                }
+            }
+        }
+        ksort($requests);
+        return $requests;
+    }
+
+    private function inventoryTopology(): array
+    {
+        return array_map(static fn (array $endpoint): array => array_slice($endpoint, 0, 2), $this->endpoints());
+    }
+
+    private function inventory(): array
+    {
+        $stored = json_decode($this->ReadAttributeString('Inventory'), true) ?? [];
+        return ($stored['topology'] ?? null) === $this->inventoryTopology() ? ($stored['devices'] ?? []) : [];
     }
 
     /** Invoked explicitly by the user. Regular polling uses configured subscriptions. */
@@ -173,8 +203,11 @@ class E3DCRscpSplitter extends IPSModule
                     $this->SendDebug('Zubehörsuche ' . $target, $result['warning'], 0);
                 }
             }
-            $this->SetBuffer('Inventory', json_encode($inventory, JSON_THROW_ON_ERROR));
-            return 'Zubehörsuche abgeschlossen. Den Konfigurator zur Aktualisierung erneut öffnen.';
+            $this->WriteAttributeString('Inventory', json_encode([
+                'topology' => $this->inventoryTopology(), 'devices' => $inventory
+            ], JSON_THROW_ON_ERROR));
+            $this->SetBuffer('LastDetailRead', '0');
+            return 'Gerätesuche abgeschlossen.';
         } finally {
             IPS_SemaphoreLeave($lock);
         }

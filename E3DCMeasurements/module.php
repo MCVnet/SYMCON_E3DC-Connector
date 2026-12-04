@@ -44,6 +44,12 @@ class E3DCMeasurements extends IPSModule
                 IPS_SetHidden($id, !isset($selected[$ident]) && !($kind === 'overview' && $ident === 'EnergyFlow'));
             }
         }
+        // Keep archived variables when changing view, but hide unrelated accessory readings.
+        foreach (IPS_GetChildrenIDs($this->InstanceID) as $id) {
+            if (IPS_VariableExists($id) && str_starts_with(IPS_GetObject($id)['ObjectIdent'], 'AccessoryOverview_')) {
+                IPS_SetHidden($id, true);
+            }
+        }
         $this->updateMeasurements([]);
         if ($this->HasActiveParent()) {
             $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
@@ -66,8 +72,15 @@ class E3DCMeasurements extends IPSModule
     {
         $kind = $this->ReadPropertyString('Kind');
         $target = $this->ReadPropertyString('Target');
-        $power = $snapshot['samples'][$target] ?? [];
-        if (in_array($kind, ['PM', 'WB', 'PVI'], true)) {
+        $samples = $snapshot['samples'] ?? [];
+        $primary = $snapshot['primary'] ?? 'main';
+        $power = $samples[$target === 'all' ? $primary : $target] ?? [];
+        $fields = self::FIELDS[$kind] ?? [];
+        if ($target === 'all' && in_array($kind, ['PM', 'PVI', 'wallbox'], true)) {
+            [$extraValues, $extraFields] = $this->accessoryOverview($kind, $snapshot['accessories'] ?? []);
+            $power = ($kind === 'wallbox' ? $power : []) + $extraValues;
+            $fields = ($kind === 'wallbox' ? $fields : []) + $extraFields;
+        } elseif (in_array($kind, ['PM', 'WB', 'PVI'], true)) {
             $key = $target . ':' . $kind . ':' . $this->ReadPropertyInteger('Index');
             $response = $snapshot['accessories'][$key] ?? [];
             $power = $kind === 'PVI' ? $response : $this->collectPhases($response);
@@ -78,13 +91,15 @@ class E3DCMeasurements extends IPSModule
         if (isset($power['House'], $power['Grid']) && $power['House'] > 0) {
             $power['Autarky'] = 100 * max(0, $power['House'] - max(0, $power['Grid'])) / $power['House'];
         }
-        $fields = self::FIELDS[$kind] ?? [];
         $updated = 0;
         $position = 10;
         foreach ($fields as $ident => $name) {
             $value = $power[$ident] ?? null;
             if (is_numeric($value)) {
                 $this->RegisterVariableFloat($ident, $name, '', $position);
+                if (str_starts_with($ident, 'AccessoryOverview_')) {
+                    IPS_SetHidden($this->GetIDForIdent($ident), false);
+                }
                 $this->SetValue($ident, (float) $value);
                 $updated++;
             }
@@ -92,7 +107,7 @@ class E3DCMeasurements extends IPSModule
         }
         $current = $updated > 0;
         $status = $current ? 'RSCP-Messwerte aktualisiert.' : 'Keine aktuellen Messwerte für diese Auswahl.';
-        if ($kind === 'PVI' && !$current) {
+        if ($kind === 'PVI' && $target !== 'all' && !$current) {
             $status = 'Keine AC-Phasenwerte. RSCP-Ziel und Wechselrichterindex prüfen.';
         }
         $this->SetValue('Current', $current);
@@ -106,6 +121,34 @@ class E3DCMeasurements extends IPSModule
                 $this->SetValue('EnergyFlow', $html);
             }
         }
+    }
+
+    /** Display each endpoint and index separately to avoid adding overlapping power meters. */
+    private function accessoryOverview(string $kind, array $accessories): array
+    {
+        $detail = $kind === 'wallbox' ? 'WB' : $kind;
+        $labels = ['farm' => 'Farmcontroller', 'main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'];
+        $values = [];
+        $fields = [];
+        foreach ($accessories as $key => $response) {
+            [$target, $reportedKind, $index] = explode(':', $key);
+            if ($reportedKind !== $detail || !isset($labels[$target])) {
+                continue;
+            }
+            $phases = $detail === 'PVI' ? $response : $this->collectPhases($response);
+            if ($phases === []) {
+                continue;
+            }
+            $phases['PowerTotal'] = array_sum($phases);
+            foreach (self::FIELDS[$detail] as $ident => $name) {
+                if (isset($phases[$ident])) {
+                    $variable = 'AccessoryOverview_' . $detail . '_' . $target . '_' . $index . '_' . $ident;
+                    $values[$variable] = $phases[$ident];
+                    $fields[$variable] = $labels[$target] . ' ' . $index . ' – ' . $name;
+                }
+            }
+        }
+        return [$values, $fields];
     }
 
     private function collectPhases(array $data): array

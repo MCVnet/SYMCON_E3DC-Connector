@@ -15,44 +15,88 @@ class E3DCSetup extends IPSModule
         // The configuration form requests current metadata from its own splitter.
     }
 
+    public function SearchDevices(): string
+    {
+        if (!$this->HasActiveParent()) {
+            return 'Zuerst den RSCP-Splitter einrichten und aktivieren.';
+        }
+        $splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+        $message = E3DCS_ScanAccessories($splitter);
+        $this->UpdateFormField('Devices', 'values', json_encode($this->deviceRows(), JSON_THROW_ON_ERROR));
+        return $message;
+    }
+
     public function GetConfigurationForm(): string
     {
-        $rows = [];
-        if ($this->HasActiveParent()) {
-            $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
-            $data = is_string($reply) ? (json_decode($reply, true) ?? []) : [];
-            $parent = IPS_GetInstance($this->InstanceID)['ConnectionID'];
-            $existing = [];
-            foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
-                if (IPS_GetInstance($id)['ConnectionID'] === $parent) {
-                    $key = implode(':', [IPS_GetProperty($id, 'Target'), IPS_GetProperty($id, 'Kind'), IPS_GetProperty($id, 'Index')]);
-                    $existing[$key] = $id;
-                }
+        return json_encode(['actions' => [
+            ['type' => 'Button', 'caption' => 'Nach Geräten suchen', 'onClick' => 'echo E3DCC_SearchDevices($id);'],
+            ['type' => 'Configurator', 'name' => 'Devices', 'caption' => 'Übersichten und Einzelgeräte', 'rowCount' => 12,
+                'columns' => [['caption' => 'Gerät', 'name' => 'name', 'width' => 'auto']], 'values' => $this->deviceRows()]
+        ]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    }
+
+    // The tree is only a selection in the form. Symcon creates devices side by side.
+    private function deviceRows(): array
+    {
+        if (!$this->HasActiveParent()) {
+            return [];
+        }
+        $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
+        $data = is_string($reply) ? (json_decode($reply, true) ?? []) : [];
+        $splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+        $existing = [];
+        foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
+            if (IPS_GetInstance($id)['ConnectionID'] === $splitter) {
+                $key = implode(':', [IPS_GetProperty($id, 'Target'), IPS_GetProperty($id, 'Kind'), IPS_GetProperty($id, 'Index')]);
+                $existing[$key] = $id;
             }
-            $labels = ['farm' => 'Farmcontroller', 'main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'];
-            foreach ($data['targets'] ?? [] as $target) {
+        }
+        $labels = ['farm' => 'Farmcontroller', 'main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'];
+        $groups = [
+            'overview' => ['Energieübersicht', 'Energieübersicht', 'overview'],
+            'battery' => ['Batterien', 'Batterie', 'battery'],
+            'wallbox' => ['Wallboxen', 'Wallbox', 'WB'],
+            'PM' => ['Leistungsmesser', 'Leistungsmesser', 'PM'],
+            'PVI' => ['Wechselrichter', 'Wechselrichter', 'PVI']
+        ];
+        $rows = [];
+        $targets = $data['targets'] ?? [];
+        foreach ($groups as $kind => [$name, $singular, $detail]) {
+            $groupID = count($rows) + 1;
+            $rows[] = $this->row('all', $kind, 0, $name, $existing) + ['id' => $groupID, 'expanded' => true];
+            foreach ($targets as $target) {
                 if (!isset($labels[$target])) {
                     continue;
                 }
                 $label = $labels[$target];
-                foreach (['overview' => 'Energieübersicht', 'battery' => 'Batterie', 'wallbox' => 'Wallbox-Übersicht'] as $kind => $name) {
-                    $rows[] = $this->row($target, $kind, 0, $name . ' – ' . $label, $existing);
+                if (in_array($kind, ['overview', 'battery'], true)) {
+                    $rows[] = $this->row($target, $kind, 0, $singular . ' – ' . $label, $existing) + ['parent' => $groupID];
+                    continue;
                 }
-                foreach ($data['inventory'][$target] ?? [] as [$kind, $index]) {
-                    $name = match ($kind) {
-                        'WB' => 'Wallbox',
-                        'PVI' => 'Wechselrichter',
-                        default => 'Leistungsmesser'
-                    };
-                    $rows[] = $this->row($target, $kind, $index, $name . ' ' . $index . ' – ' . $label, $existing);
+                $indices = [];
+                foreach ($data['inventory'][$target] ?? [] as [$detected, $index]) {
+                    if ($detected === $detail) {
+                        $indices[$index] = true;
+                    }
+                }
+                foreach (array_keys($existing) as $key) {
+                    [$configuredTarget, $configuredKind, $index] = explode(':', $key);
+                    if ($configuredTarget === $target && $configuredKind === $detail) {
+                        $indices[(int) $index] = true;
+                    }
+                }
+                ksort($indices);
+                foreach (array_keys($indices) as $index) {
+                    $rows[] = $this->row($target, $detail, $index, $singular . ' ' . $index . ' – ' . $label, $existing)
+                        + ['parent' => $groupID];
+                }
+                if ($kind === 'wallbox' && isset($existing[$target . ':wallbox:0'])) {
+                    $rows[] = $this->row($target, 'wallbox', 0, 'Wallbox-Übersicht – ' . $label, $existing)
+                        + ['parent' => $groupID];
                 }
             }
         }
-        return json_encode(['actions' => [
-            ['type' => 'Label', 'caption' => 'RSCP-Splitter einrichten. Danach die gewünschten Messinstanzen in dieser Liste anlegen.'],
-            ['type' => 'Configurator', 'name' => 'Devices', 'caption' => 'Messinstanzen', 'rowCount' => 12,
-                'columns' => [['label' => 'Messinstanz', 'name' => 'name', 'width' => 'auto']], 'values' => $rows]
-        ]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        return $rows;
     }
 
     private function row(string $target, string $kind, int $index, string $name, array $existing): array
