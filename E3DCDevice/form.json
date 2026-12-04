@@ -360,6 +360,26 @@
           "values": []
         },
         {
+          "type": "Select",
+          "name": "NamedIdleDeleteSelection",
+          "caption": "Vorhandene Sperrzeit zum Löschen auswählen",
+          "value": "",
+          "options": [
+            {
+              "caption": "Bitte wählen",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "type": "Button",
+          "name": "NamedIdleDelete",
+          "caption": "Sperrzeit löschen",
+          "enabled": false,
+          "confirm": "Die ausgewählte Sperrzeit auf dem angezeigten Gerät löschen?",
+          "onClick": "try { if ($NamedIdleDeleteSelection === '') { throw new RuntimeException('Bitte einen Eintrag zum Löschen wählen.'); } echo E3DCM_DeleteNamedBatteryIdlePeriod($id, $NamedIdleDeleteSelection); } catch (Throwable $e) { echo $e->getMessage(); } E3DCM_LoadNamedBatteryIdlePeriods($id, $NamedIdleTarget ?? '');"
+        },
+        {
           "type": "Label",
           "caption": "Eine neue Beschreibung legt einen Eintrag an. Dieselbe Beschreibung aktualisiert den vorhandenen Eintrag auf dem Zielgerät."
         },

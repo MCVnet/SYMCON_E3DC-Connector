@@ -25,6 +25,7 @@ Schreibbefehle sind standardmäßig aus. In der jeweiligen Batterieinstanz zuers
 1. Unter **Lade- und Entladesperrzeiten** das Ziel wählen und **Sperrzeiten vom Gerät lesen** anklicken. Die Batterieübersicht zeigt bei **Farm – alle Geräte** die Einträge beider konfigurierten Einzelgeräte.
 2. Eine eindeutige Beschreibung eingeben, **Laden** oder **Entladen** wählen und die Wochentage, das Zeitfenster und den Status einstellen. Mit unterschiedlichen Beschreibungen sind mehrere Zeitfenster am selben Tag möglich.
 3. **Sperrzeit speichern** anklicken. Eine vorhandene Beschreibung wird auf dem ausgewählten Gerät aktualisiert. Andere Einträge bleiben erhalten. Der Connector liest die Liste nach dem Schreiben erneut vom Gerät und meldet das Ergebnis pro Ziel.
+4. Zum Entfernen unter **Vorhandene Sperrzeit zum Löschen auswählen** den Eintrag und das angezeigte Gerät prüfen und **Sperrzeit löschen** bestätigen. In der Farmübersicht wird jeder Geräteeintrag einzeln gelöscht.
 
 Die Funktion benötigt RSCP V2 und passende Schreibrechte. Der Status **Sperrzeit aktiv** gilt für den einzelnen Eintrag. Der globale Geräteschalter für die Anwendung aller Sperrzeiten wird durch das Speichern eines Eintrags nicht geändert. Ob das E3/DC-Webportal lokal geschriebene Einträge in seiner Farmansicht anzeigt, ist für diesen Stand noch nicht verifiziert.
 

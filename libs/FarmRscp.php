@@ -482,27 +482,48 @@ final class FarmRscp
                 }];
             }
             $entries[$index] = ['values' => $wanted, 'fields' => $fields];
-            // V2 writes the complete list. Preserve the order and fields of other rules.
-            $payload = '';
-            foreach ($entries as $entry) {
-                $payload .= self::element(self::NAMED_PERIOD, self::CONTAINER, self::encodeIdleFields($entry['fields']));
-            }
-            if (strlen($payload) > 65524) {
-                throw new RuntimeException('Die Liste ist zu groß für eine RSCP-Nachricht.');
-            }
-            $response = $this->exchange($socket, self::element(0x0100002F, self::CONTAINER, $payload))[0x0180002F] ?? null;
-            if (($response[0] ?? self::ERROR) === self::ERROR || $response === [1, "\x00"]) {
-                throw new RuntimeException('Das E3/DC-Gerät hat die Sperrzeitenliste nicht bestätigt.');
-            }
-            $expected = array_column($entries, 'values');
-            $actual = array_column($this->namedIdlePeriods($socket), 'values');
-            sort($expected);
-            sort($actual);
-            if ($expected !== $actual) {
-                throw new RuntimeException('Die zurückgelesene Sperrzeitenliste weicht von der Vorgabe ab.');
-            }
+            $this->replaceNamedIdlePeriods($socket, $entries);
         } finally {
             fclose($socket);
+        }
+    }
+
+    public function deleteNamedIdlePeriod(string $host, int $port, string $user, string $password, array $selected): void
+    {
+        $socket = $this->openSession($host, $port, $user, $password);
+        try {
+            $entries = $this->namedIdlePeriods($socket);
+            $matches = array_keys(array_filter($entries, static fn (array $entry): bool => $entry['values'] === $selected));
+            if (count($matches) !== 1) {
+                throw new RuntimeException('Die Sperrzeit wurde geändert, entfernt oder ist mehrfach vorhanden. Liste erneut auslesen.');
+            }
+            unset($entries[$matches[0]]);
+            $this->replaceNamedIdlePeriods($socket, $entries);
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    private function replaceNamedIdlePeriods($socket, array $entries): void
+    {
+        // V2 writes the complete list. Preserve the order and fields of other rules.
+        $payload = '';
+        foreach ($entries as $entry) {
+            $payload .= self::element(self::NAMED_PERIOD, self::CONTAINER, self::encodeIdleFields($entry['fields']));
+        }
+        if (strlen($payload) > 65524) {
+            throw new RuntimeException('Die Liste ist zu groß für eine RSCP-Nachricht.');
+        }
+        $response = $this->exchange($socket, self::element(0x0100002F, self::CONTAINER, $payload))[0x0180002F] ?? null;
+        if (($response[0] ?? self::ERROR) === self::ERROR || $response === [1, "\x00"]) {
+            throw new RuntimeException('Das E3/DC-Gerät hat die Sperrzeitenliste nicht bestätigt.');
+        }
+        $expected = array_column($entries, 'values');
+        $actual = array_column($this->namedIdlePeriods($socket), 'values');
+        sort($expected);
+        sort($actual);
+        if ($expected !== $actual) {
+            throw new RuntimeException('Die zurückgelesene Sperrzeitenliste weicht von der Vorgabe ab.');
         }
     }
 

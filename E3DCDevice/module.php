@@ -139,9 +139,23 @@ class E3DCDevice extends IPSModule
         return $this->sendBatteryCommand($target, ['namedPeriod' => compact('name', 'type', 'days', 'active', 'start', 'end')]);
     }
 
+    public function DeleteNamedBatteryIdlePeriod(string $selection): string
+    {
+        $selected = json_decode($selection, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($selected) || !in_array($selected['target'] ?? '', ['main', 'peer'], true)
+            || !is_array($selected['entry'] ?? null)) {
+            throw new RuntimeException('Bitte einen Eintrag zum Löschen wählen.');
+        }
+        return $this->sendBatteryCommand($selected['target'], ['deleteNamedPeriod' => $selected['entry']]);
+    }
+
     public function LoadNamedBatteryIdlePeriods(string $target): void
     {
         $this->UpdateFormField('NamedIdleWrite', 'enabled', false);
+        $this->UpdateFormField('NamedIdleDelete', 'enabled', false);
+        $deleteOptions = [['caption' => 'Bitte wählen', 'value' => '']];
+        $this->UpdateFormField('NamedIdleDeleteSelection', 'value', '');
+        $this->UpdateFormField('NamedIdleDeleteSelection', 'options', json_encode($deleteOptions, JSON_THROW_ON_ERROR));
         $this->UpdateFormField('NamedIdleList', 'values', '[]');
         try {
             if (!$this->HasActiveParent()) {
@@ -167,8 +181,15 @@ class E3DCDevice extends IPSModule
                         'Window' => gmdate('H:i:s', $entry['start']) . '–' . gmdate('H:i:s', $entry['end']),
                         'Active' => $entry['active'] ? 'Ja' : 'Nein'
                     ];
+                    $row = $rows[array_key_last($rows)];
+                    $deleteOptions[] = [
+                        'caption' => implode(' · ', [$row['Device'], $row['Description'], $row['Type'], $row['Days'], $row['Window'], 'Aktiv: ' . $row['Active']]),
+                        'value' => json_encode(['target' => $member, 'entry' => $entry], JSON_THROW_ON_ERROR)
+                    ];
                 }
             }
+            $this->UpdateFormField('NamedIdleDeleteSelection', 'options', json_encode($deleteOptions, JSON_THROW_ON_ERROR));
+            $this->UpdateFormField('NamedIdleDelete', 'enabled', $rows !== [] && $this->ReadPropertyBoolean('AllowBatteryWrites'));
             $this->UpdateFormField('NamedIdleList', 'values', json_encode($rows, JSON_THROW_ON_ERROR));
             $this->UpdateFormField('NamedIdleStatus', 'caption', $rows === []
                 ? 'Das Gerät meldet keine RSCP-V2-Sperrzeiten.'

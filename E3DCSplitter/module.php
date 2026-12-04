@@ -304,6 +304,13 @@ class E3DCSplitter extends IPSModule
         }
         try {
             $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
+            if (isset($data['deleteNamedPeriod'])) {
+                if ($farm || !is_array($data['deleteNamedPeriod']) || $requestedTarget !== $target) {
+                    throw new RuntimeException('Zum Löschen muss genau ein Eintrag mit Zielgerät gewählt sein.');
+                }
+                $client->deleteNamedIdlePeriod(...[...$endpoints[$target], $data['deleteNamedPeriod']]);
+                return 'Sperrzeit gelöscht. Die verbleibende Liste wurde vom Gerät zurückgelesen.';
+            }
             if (isset($data['namedPeriod'])) {
                 $period = $data['namedPeriod'];
                 if (!is_array($period) || !is_string($period['name'] ?? null)
