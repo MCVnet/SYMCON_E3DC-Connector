@@ -305,7 +305,8 @@
               "caption": "Farm – alle Geräte",
               "value": "farm"
             }
-          ]
+          ],
+          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, false); } catch (Throwable $e) { echo $e->getMessage(); }"
         },
         {
           "type": "Select",
@@ -320,7 +321,8 @@
               "value": 1,
               "caption": "Entladen"
             }
-          ]
+          ],
+          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, false); } catch (Throwable $e) { echo $e->getMessage(); }"
         },
         {
           "type": "Select",
@@ -355,7 +357,18 @@
               "value": 6,
               "caption": "Sonntag"
             }
-          ]
+          ],
+          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, false); } catch (Throwable $e) { echo $e->getMessage(); }"
+        },
+        {
+          "type": "Label",
+          "name": "IdleReadStatus",
+          "caption": "Für diese Auswahl liegt keine bestätigte Sperrzeit vor."
+        },
+        {
+          "type": "Button",
+          "caption": "Sperrzeiten auslesen",
+          "onClick": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, true); } catch (Throwable $e) { echo $e->getMessage(); }"
         },
         {
           "type": "CheckBox",
@@ -377,7 +390,7 @@
         {
           "type": "Button",
           "caption": "Sperrzeit schreiben",
-          "onClick": "try { echo E3DCM_WriteBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType, $IdleDay, $IdleActive, $IdleStart, $IdleEnd); } catch (Throwable $e) { echo $e->getMessage(); }",
+          "onClick": "try { echo E3DCM_WriteBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType, $IdleDay, $IdleActive, $IdleStart, $IdleEnd); E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType, $IdleDay, false); } catch (Throwable $e) { echo $e->getMessage(); }",
           "confirm": "Sperrzeit am gewählten Ziel ändern? Bei „Farm – alle Geräte“ wird sie an beide Farmgeräte geschrieben."
         }
       ],

@@ -428,7 +428,7 @@ final class FarmRscp
         }
     }
 
-    public function writeIdlePeriod(string $host, int $port, string $user, string $password, int $type, int $day, bool $active, string $start, string $end): void
+    public function writeIdlePeriod(string $host, int $port, string $user, string $password, int $type, int $day, bool $active, string $start, string $end): array
     {
         if ($type < 0 || $type > 1 || $day < 0 || $day > 6
             || !preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $start)
@@ -450,28 +450,56 @@ final class FarmRscp
             if ($response === null || $response[0] === self::ERROR) {
                 throw new RuntimeException('Das E3/DC-Gerät hat die Sperrzeit nicht bestätigt.');
             }
-            $readback = $this->exchange($socket, self::element(0x01000080, 0, ''))[0x01800080] ?? null;
-            if (($readback[0] ?? null) !== self::CONTAINER) {
-                throw new RuntimeException('Die Sperrzeit konnte nicht zurückgelesen werden.');
+            $periods = $this->readIdlePeriodsFromSession($socket);
+            if (($periods[$type . ':' . $day] ?? null) !== [$active, $start, $end]) {
+                throw new RuntimeException('Die zurückgelesene Sperrzeit entspricht nicht der Vorgabe.');
             }
-            foreach ($readback[1] as $tag => [$format, $fields]) {
-                if (($tag & 0xFFFFFFFF) !== 0x01000082 || $format !== self::CONTAINER
-                    || ($fields[0x01000083][1] ?? '') !== chr($type) || ($fields[0x01000084][1] ?? '') !== chr($day)) {
-                    continue;
-                }
-                $actualClock = static function (array $fields): string {
-                    return sprintf('%02d:%02d', ord($fields[0x01000087][1] ?? "\xFF"), ord($fields[0x01000088][1] ?? "\xFF"));
-                };
-                if (($fields[0x01000089][1] ?? '') === chr((int) $active)
-                    && $actualClock($fields[0x01000085][1] ?? []) === $start
-                    && $actualClock($fields[0x01000086][1] ?? []) === $end) {
-                    return;
-                }
-            }
-            throw new RuntimeException('Die zurückgelesene Sperrzeit entspricht nicht der Vorgabe.');
+            return $periods;
         } finally {
             fclose($socket);
         }
+    }
+
+    public function readIdlePeriods(string $host, int $port, string $user, string $password): array
+    {
+        $socket = $this->openSession($host, $port, $user, $password);
+        try {
+            return $this->readIdlePeriodsFromSession($socket);
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    private function readIdlePeriodsFromSession($socket): array
+    {
+        $readback = $this->exchange($socket, self::element(0x01000080, 0, ''))[0x01800080] ?? null;
+        if (($readback[0] ?? null) !== self::CONTAINER) {
+            throw new RuntimeException('Die Sperrzeiten konnten nicht zurückgelesen werden.');
+        }
+        $clock = static function (array $fields): ?string {
+            $hour = $fields[0x01000087][1] ?? '';
+            $minute = $fields[0x01000088][1] ?? '';
+            if (strlen($hour) !== 1 || strlen($minute) !== 1 || ord($hour) > 23 || ord($minute) > 59) {
+                return null;
+            }
+            return sprintf('%02d:%02d', ord($hour), ord($minute));
+        };
+        $periods = [];
+        foreach ($readback[1] as $tag => [$format, $fields]) {
+            if (($tag & 0xFFFFFFFF) !== 0x01000082 || $format !== self::CONTAINER) {
+                continue;
+            }
+            $type = $fields[0x01000083][1] ?? '';
+            $day = $fields[0x01000084][1] ?? '';
+            $active = $fields[0x01000089][1] ?? '';
+            $start = $clock($fields[0x01000085][1] ?? []);
+            $end = $clock($fields[0x01000086][1] ?? []);
+            if (strlen($type) === 1 && ord($type) <= 1 && strlen($day) === 1 && ord($day) <= 6
+                && strlen($active) === 1 && ord($active) <= 1 && $start !== null && $end !== null) {
+                $periods[ord($type) . ':' . ord($day)] = [ord($active) === 1, $start, $end];
+            }
+        }
+        return $periods;
     }
 
     public function readBatteryIndex(string $host, int $port, string $user, string $password, int $index): array

@@ -25,6 +25,7 @@ class E3DCSplitter extends IPSModule
         $this->RegisterPropertyInteger('FarmPort', 5034);
         $this->RegisterPropertyInteger('Interval', 15);
         $this->RegisterAttributeString('Inventory', '{}');
+        $this->RegisterAttributeString('BatteryIdlePeriods', '{}');
         $this->RegisterTimer('Poll', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCS_Poll($_IPS["TARGET"]); }');
     }
 
@@ -311,16 +312,24 @@ class E3DCSplitter extends IPSModule
                     $results = [];
                     foreach (['main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'] as $member => $label) {
                         try {
-                            $client->writeIdlePeriod(...[...$endpoints[$member], ...$period]);
+                            $periods = $client->writeIdlePeriod(...[...$endpoints[$member], ...$period]);
+                            $this->storeIdlePeriods($member, $endpoints[$member], $periods);
                             $result = 'bestätigt und zurückgelesen';
                         } catch (RuntimeException $error) {
+                            $this->storeIdlePeriods($member, $endpoints[$member], []);
                             $result = 'nicht verifiziert – ' . $error->getMessage();
                         }
                         $results[] = $label . ': ' . $result;
                     }
                     return implode("\n", $results);
                 }
-                $client->writeIdlePeriod(...[...$endpoints[$target], ...$period]);
+                try {
+                    $periods = $client->writeIdlePeriod(...[...$endpoints[$target], ...$period]);
+                } catch (RuntimeException $error) {
+                    $this->storeIdlePeriods($target, $endpoints[$target], []);
+                    throw $error;
+                }
+                $this->storeIdlePeriods($target, $endpoints[$target], $periods);
                 return 'Sperrzeit vom E3/DC-Gerät bestätigt und zurückgelesen.';
             }
             if (!$overview && is_string($data['setting'] ?? null) && is_int($data['value'] ?? null)) {
@@ -331,6 +340,71 @@ class E3DCSplitter extends IPSModule
         } finally {
             IPS_SemaphoreLeave($lock);
         }
+    }
+
+    /** Read schedules or return the most recent verified values for the same endpoints. */
+    public function GetBatteryIdlePeriods(int $device, string $requestedTarget, bool $refresh): string
+    {
+        if (!IPS_InstanceExists($device)) {
+            return '{}';
+        }
+        $instance = IPS_GetInstance($device);
+        if ($instance['ConnectionID'] !== $this->InstanceID
+            || $instance['ModuleInfo']['ModuleID'] !== '{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}'
+            || IPS_GetProperty($device, 'Kind') !== 'battery') {
+            return '{}';
+        }
+        $target = IPS_GetProperty($device, 'Target');
+        if (in_array($target, ['all', 'farm'], true)) {
+            $target = $requestedTarget;
+        }
+        $targets = match ($target) {
+            'farm' => ['main', 'peer'],
+            'main', 'peer' => [$target],
+            default => []
+        };
+        $endpoints = $this->endpoints();
+        $result = [];
+        if ($refresh) {
+            if (IPS_GetInstance($this->InstanceID)['InstanceStatus'] !== IS_ACTIVE) {
+                throw new RuntimeException('Der RSCP-Splitter ist nicht aktiv.');
+            }
+            $lock = 'E3DCS.' . $this->InstanceID;
+            if (!IPS_SemaphoreEnter($lock, 1000)) {
+                throw new RuntimeException('Eine RSCP-Abfrage läuft bereits. Bitte erneut versuchen.');
+            }
+            try {
+                $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
+                foreach ($targets as $member) {
+                    if (!isset($endpoints[$member])) {
+                        continue;
+                    }
+                    try {
+                        $periods = $client->readIdlePeriods(...$endpoints[$member]);
+                        $this->storeIdlePeriods($member, $endpoints[$member], $periods);
+                    } catch (RuntimeException $error) {
+                        $this->storeIdlePeriods($member, $endpoints[$member], []);
+                        $this->SendDebug('RSCP Sperrzeiten ' . $member, $error->getMessage(), 0);
+                    }
+                }
+            } finally {
+                IPS_SemaphoreLeave($lock);
+            }
+        }
+        $saved = json_decode($this->ReadAttributeString('BatteryIdlePeriods'), true) ?? [];
+        foreach ($targets as $member) {
+            if (isset($endpoints[$member]) && ($saved[$member]['endpoint'] ?? null) === array_slice($endpoints[$member], 0, 2)) {
+                $result[$member] = $saved[$member]['periods'];
+            }
+        }
+        return json_encode($result, JSON_THROW_ON_ERROR);
+    }
+
+    private function storeIdlePeriods(string $target, array $endpoint, array $periods): void
+    {
+        $saved = json_decode($this->ReadAttributeString('BatteryIdlePeriods'), true) ?? [];
+        $saved[$target] = ['endpoint' => array_slice($endpoint, 0, 2), 'periods' => $periods];
+        $this->WriteAttributeString('BatteryIdlePeriods', json_encode($saved, JSON_THROW_ON_ERROR));
     }
 
     private function inventoryTopology(): array
