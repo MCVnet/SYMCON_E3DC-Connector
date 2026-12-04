@@ -428,6 +428,128 @@ final class FarmRscp
         }
     }
 
+    private const NAMED_PERIOD = 0x0140027A;
+    private const PERIOD_FIELDS = [
+        'name' => [0x01800302, 13],
+        'type' => [0x01000083, 3],
+        'days' => [0x01800303, 3],
+        'active' => [0x01800301, 1],
+        'start' => [0x01800304, 7],
+        'end' => [0x01800305, 7]
+    ];
+
+    public function readNamedIdlePeriods(string $host, int $port, string $user, string $password): array
+    {
+        $socket = $this->openSession($host, $port, $user, $password);
+        try {
+            return array_column($this->namedIdlePeriods($socket), 'values');
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    public function writeNamedIdlePeriod(string $host, int $port, string $user, string $password, array $period): void
+    {
+        $clock = static function (string $time): int {
+            if (!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $time)) {
+                throw new RuntimeException('Uhrzeiten im Format HH:MM eingeben.');
+            }
+            [$hours, $minutes] = explode(':', $time);
+            return (int) $hours * 3600 + (int) $minutes * 60;
+        };
+        $name = trim($period['name']);
+        if ($name === '' || preg_match('/[[:cntrl:]]/u', $name) !== 0 || !in_array($period['type'], [0, 1], true)
+            || $period['days'] < 1 || $period['days'] > 127) {
+            throw new RuntimeException('Beschreibung, Sperrart und mindestens einen Wochentag angeben.');
+        }
+        $wanted = ['name' => $name, 'type' => $period['type'], 'days' => $period['days'],
+            'active' => (int) $period['active'], 'start' => $clock($period['start']), 'end' => $clock($period['end'])];
+        $socket = $this->openSession($host, $port, $user, $password);
+        try {
+            $entries = $this->namedIdlePeriods($socket);
+            $matches = array_keys(array_filter($entries, static fn (array $entry): bool => $entry['values']['name'] === $name));
+            if (count($matches) > 1) {
+                throw new RuntimeException('Die Beschreibung ist auf diesem Gerät mehrfach vorhanden.');
+            }
+            $index = $matches[0] ?? count($entries);
+            $fields = $entries[$index]['fields'] ?? [];
+            foreach (self::PERIOD_FIELDS as $key => [$tag, $format]) {
+                $value = $wanted[$key];
+                $fields[$tag] = [$format, match ($format) {
+                    13 => $value,
+                    7 => pack('V', $value),
+                    default => chr($value)
+                }];
+            }
+            $entries[$index] = ['values' => $wanted, 'fields' => $fields];
+            // V2 writes the complete list. Preserve the order and fields of other rules.
+            $payload = '';
+            foreach ($entries as $entry) {
+                $payload .= self::element(self::NAMED_PERIOD, self::CONTAINER, self::encodeIdleFields($entry['fields']));
+            }
+            if (strlen($payload) > 65524) {
+                throw new RuntimeException('Die Liste ist zu groß für eine RSCP-Nachricht.');
+            }
+            $response = $this->exchange($socket, self::element(0x0100002F, self::CONTAINER, $payload))[0x0180002F] ?? null;
+            if (($response[0] ?? self::ERROR) === self::ERROR || $response === [1, "\x00"]) {
+                throw new RuntimeException('Das E3/DC-Gerät hat die Sperrzeitenliste nicht bestätigt.');
+            }
+            $expected = array_column($entries, 'values');
+            $actual = array_column($this->namedIdlePeriods($socket), 'values');
+            sort($expected);
+            sort($actual);
+            if ($expected !== $actual) {
+                throw new RuntimeException('Die zurückgelesene Sperrzeitenliste weicht von der Vorgabe ab.');
+            }
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    private function namedIdlePeriods($socket): array
+    {
+        $response = $this->exchange($socket, self::element(0x01000033, 0, ''))[0x01800033] ?? null;
+        if (($response[0] ?? null) !== self::CONTAINER) {
+            throw new RuntimeException('RSCP-V2-Sperrzeiten konnten vom Gerät nicht gelesen werden.');
+        }
+        $entries = [];
+        foreach ($response[1] as $tag => [$format, $fields]) {
+            if (($tag & 0xFFFFFFFF) === 0x0180008A && $format !== self::ERROR) {
+                continue;
+            }
+            if (($tag & 0xFFFFFFFF) !== self::NAMED_PERIOD || $format !== self::CONTAINER) {
+                throw new RuntimeException('Unerwarteter Datensatz in der RSCP-V2-Sperrzeitenliste.');
+            }
+            $values = [];
+            foreach (self::PERIOD_FIELDS as $key => [$fieldTag, $type]) {
+                [$actualType, $bytes] = $fields[$fieldTag] ?? [null, ''];
+                if ($actualType !== $type || ($type !== 13 && strlen($bytes) !== ($type === 7 ? 4 : 1))) {
+                    throw new RuntimeException('Unvollständige RSCP-V2-Sperrzeit vom Gerät empfangen.');
+                }
+                $values[$key] = match ($type) {
+                    13 => $bytes,
+                    7 => unpack('V', $bytes)[1],
+                    default => ord($bytes)
+                };
+            }
+            $entries[] = ['values' => $values, 'fields' => $fields];
+        }
+        return $entries;
+    }
+
+    private static function encodeIdleFields(array $fields): string
+    {
+        $encoded = '';
+        foreach ($fields as $tag => [$type, $value]) {
+            if ($type === self::ERROR) {
+                throw new RuntimeException('Die Sperrzeitenliste enthält ein fehlerhaftes Gerätefeld.');
+            }
+            $encoded .= self::element($tag & 0xFFFFFFFF, $type,
+                $type === self::CONTAINER ? self::encodeIdleFields($value) : $value);
+        }
+        return $encoded;
+    }
+
     public function writeIdlePeriod(string $host, int $port, string $user, string $password, int $type, int $day, bool $active, string $start, string $end): array
     {
         if ($type < 0 || $type > 1 || $day < 0 || $day > 6

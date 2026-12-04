@@ -20,7 +20,13 @@ Unter **Energieübersicht und Visualisierung → Visualisierung** kannst du das 
 
 ### Batteriesteuerung und Sperrzeiten
 
-Schreibbefehle sind standardmäßig aus. In der jeweiligen Batterieinstanz zuerst **Lokale RSCP-Schreibbefehle freigeben** übernehmen. Die Einzelinstanzen für Hauptgerät und zweites Farmgerät bieten **RSCP-Ladeeinstellungen** sowie **Lade- und Entladesperrzeiten**. In der Batterieübersicht stehen die Sperrzeiten ebenfalls zur Verfügung. Dort muss das Zielgerät vor dem Schreiben gewählt werden. **Farm – alle Geräte** setzt dieselbe Sperrzeit nacheinander an Hauptgerät und zweitem Farmgerät. Beide Einzelgeräte müssen im Splitter eingerichtet sein. Das Ergebnis wird für jedes Gerät einzeln angezeigt. Lade- und Entladesperrzeit werden in getrennten Formularbereichen eingestellt. Vor der Bearbeitung wird die aktuelle Sperrzeit für Ziel und Wochentag ausgelesen. In der Farmansicht werden unterschiedliche Stände beider Geräte ausgewiesen. Ob ein Befehl ausgeführt werden kann, hängt von den RSCP-Rechten und der Firmware des Zielgeräts ab.
+Schreibbefehle sind standardmäßig aus. In der jeweiligen Batterieinstanz zuerst **Lokale RSCP-Schreibbefehle freigeben** übernehmen.
+
+1. Unter **Lade- und Entladesperrzeiten** das Ziel wählen und **Sperrzeiten vom Gerät lesen** anklicken. Die Batterieübersicht zeigt bei **Farm – alle Geräte** die Einträge beider konfigurierten Einzelgeräte.
+2. Eine eindeutige Beschreibung eingeben, **Laden** oder **Entladen** wählen und die Wochentage, das Zeitfenster und den Status einstellen. Mit unterschiedlichen Beschreibungen sind mehrere Zeitfenster am selben Tag möglich.
+3. **Sperrzeit speichern** anklicken. Eine vorhandene Beschreibung wird auf dem ausgewählten Gerät aktualisiert. Andere Einträge bleiben erhalten. Der Connector liest die Liste nach dem Schreiben erneut vom Gerät und meldet das Ergebnis pro Ziel.
+
+Die Funktion benötigt RSCP V2 und passende Schreibrechte. Der Status **Sperrzeit aktiv** gilt für den einzelnen Eintrag. Der globale Geräteschalter für die Anwendung aller Sperrzeiten wird durch das Speichern eines Eintrags nicht geändert. Ob das E3/DC-Webportal lokal geschriebene Einträge in seiner Farmansicht anzeigt, ist für diesen Stand noch nicht verifiziert.
 
 ### Zusätzliche Gerätevariablen
 

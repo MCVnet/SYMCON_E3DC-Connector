@@ -304,6 +304,30 @@ class E3DCSplitter extends IPSModule
         }
         try {
             $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
+            if (isset($data['namedPeriod'])) {
+                $period = $data['namedPeriod'];
+                if (!is_array($period) || !is_string($period['name'] ?? null)
+                    || !is_int($period['type'] ?? null) || !is_int($period['days'] ?? null)
+                    || !is_bool($period['active'] ?? null) || !is_string($period['start'] ?? null)
+                    || !is_string($period['end'] ?? null)) {
+                    throw new RuntimeException('Ungültige RSCP-V2-Sperrzeit.');
+                }
+                $members = $farm ? ['main', 'peer'] : [$target];
+                foreach ($members as $member) {
+                    $client->readNamedIdlePeriods(...$endpoints[$member]);
+                }
+                $results = [];
+                foreach ($members as $member) {
+                    try {
+                        $client->writeNamedIdlePeriod(...[...$endpoints[$member], $period]);
+                        $message = 'Sperrzeitenliste bestätigt und zurückgelesen.';
+                    } catch (RuntimeException $error) {
+                        $message = 'Nicht verifiziert. ' . $error->getMessage();
+                    }
+                    $results[] = ($member === 'main' ? 'Hauptgerät' : 'Zweites Farmgerät') . ' – ' . $message;
+                }
+                return implode("\n", $results);
+            }
             $period = $data['period'] ?? null;
             if (is_array($period) && array_is_list($period) && count($period) === 5
                 && is_int($period[0]) && is_int($period[1]) && is_bool($period[2])
@@ -341,6 +365,44 @@ class E3DCSplitter extends IPSModule
                 return 'RSCP-Befehl vom E3/DC-Gerät bestätigt.';
             }
             throw new RuntimeException('Ungültiger RSCP-Befehl für diese Batterieinstanz.');
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    public function GetNamedBatteryIdlePeriods(int $device, string $requestedTarget): string
+    {
+        if (!IPS_InstanceExists($device)) {
+            throw new RuntimeException('Die Batterieinstanz ist nicht vorhanden.');
+        }
+        $instance = IPS_GetInstance($device);
+        if ($instance['ConnectionID'] !== $this->InstanceID
+            || $instance['ModuleInfo']['ModuleID'] !== '{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}'
+            || IPS_GetProperty($device, 'Kind') !== 'battery') {
+            throw new RuntimeException('Ungültige Batterieinstanz.');
+        }
+        $target = IPS_GetProperty($device, 'Target');
+        $target = in_array($target, ['all', 'farm'], true) ? $requestedTarget : $target;
+        $members = match ($target) {
+            'farm' => ['main', 'peer'],
+            'main', 'peer' => [$target],
+            default => throw new RuntimeException('Bitte ein Zielgerät wählen.')
+        };
+        $endpoints = $this->endpoints();
+        $lock = 'E3DCS.' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 1000)) {
+            throw new RuntimeException('Eine RSCP-Abfrage läuft bereits. Bitte erneut versuchen.');
+        }
+        try {
+            $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
+            $result = [];
+            foreach ($members as $member) {
+                if (!isset($endpoints[$member])) {
+                    throw new RuntimeException('Das gewählte Einzelgerät ist im Splitter nicht eingerichtet.');
+                }
+                $result[$member] = $client->readNamedIdlePeriods(...$endpoints[$member]);
+            }
+            return json_encode($result, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
         } finally {
             IPS_SemaphoreLeave($lock);
         }

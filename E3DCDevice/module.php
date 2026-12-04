@@ -119,10 +119,8 @@ class E3DCDevice extends IPSModule
             'ForecastSettings' => $kind === 'overview',
             'AllowBatteryWrites' => $kind === 'battery',
             'BatteryChargeSettings' => $singleBattery,
-            'ChargeIdleSettings' => $kind === 'battery',
-            'DischargeIdleSettings' => $kind === 'battery',
-            'ChargeIdleTarget' => $kind === 'battery' && !$singleBattery,
-            'DischargeIdleTarget' => $kind === 'battery' && !$singleBattery
+            'NamedIdleSettings' => $kind === 'battery',
+            'NamedIdleTarget' => $kind === 'battery' && !$singleBattery
         ];
     }
 
@@ -136,63 +134,49 @@ class E3DCDevice extends IPSModule
         return $this->sendBatteryCommand($target, ['period' => [$type, $day, $active, $start, $end]]);
     }
 
-    public function LoadBatteryIdlePeriod(string $target, int $type, int $day): void
+    public function WriteNamedBatteryIdlePeriod(string $target, string $name, int $type, int $days, bool $active, string $start, string $end): string
     {
-        $prefix = $type === 0 ? 'ChargeIdle' : 'DischargeIdle';
-        foreach (['Active', 'Start', 'End', 'Write'] as $name) {
-            $this->UpdateFormField($prefix . $name, 'enabled', false);
-        }
-        try {
-            [$ready, $row, $status] = $this->readIdleFormState($target, $type, $day);
-        } catch (RuntimeException $error) {
-            $this->UpdateFormField($prefix . 'Status', 'caption', $error->getMessage());
-            return;
-        }
-        $this->UpdateFormField($prefix . 'Status', 'caption', $status);
-        foreach (['Active', 'Start', 'End'] as $index => $name) {
-            $this->UpdateFormField($prefix . $name, 'value', $row[$index]);
-            $this->UpdateFormField($prefix . $name, 'enabled', $ready);
-        }
-        $this->UpdateFormField($prefix . 'Write', 'enabled', $ready && $this->ReadPropertyBoolean('AllowBatteryWrites'));
+        return $this->sendBatteryCommand($target, ['namedPeriod' => compact('name', 'type', 'days', 'active', 'start', 'end')]);
     }
 
-    private function readIdleFormState(string $target, int $type, int $day): array
+    public function LoadNamedBatteryIdlePeriods(string $target): void
     {
-        $default = [false, '00:00', '23:59'];
-        if (!$this->HasActiveParent()) {
-            return [false, $default, 'Der RSCP-Splitter ist nicht aktiv.'];
-        }
-        if ($target === '' && !$this->hasManualBatteryCapacity(
-            $this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'))) {
-            return [false, $default, 'Zuerst ein Zielgerät auswählen.'];
-        }
-        $splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
-        $reply = E3DCS_GetBatteryIdlePeriods($splitter, $this->InstanceID, $target, true);
-        $records = json_decode($reply, true) ?? [];
-        $key = $type . ':' . $day;
-        if ($target === 'farm') {
-            if (!isset($records['main'], $records['peer'])) {
-                return [false, $default, 'Die Sperrzeiten konnten nicht von beiden Farmgeräten gelesen werden.'];
+        $this->UpdateFormField('NamedIdleWrite', 'enabled', false);
+        $this->UpdateFormField('NamedIdleList', 'values', []);
+        try {
+            if (!$this->HasActiveParent()) {
+                throw new RuntimeException('Der RSCP-Splitter ist nicht aktiv.');
             }
-            $main = $records['main'][$key] ?? null;
-            $peer = $records['peer'][$key] ?? null;
-            if ($main !== $peer) {
-                $describe = static fn (?array $row): string => $row === null ? 'kein Eintrag'
-                    : ($row[0] ? 'aktiv ' : 'inaktiv ') . $row[1] . '–' . $row[2];
-                return [true, $default, 'Unterschiedliche Einstellungen. Hauptgerät: ' . $describe($main)
-                    . '. Zweites Farmgerät: ' . $describe($peer) . '.'];
+            $splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+            $reply = E3DCS_GetNamedBatteryIdlePeriods($splitter, $this->InstanceID, $target);
+            $records = json_decode($reply, true, 512, JSON_THROW_ON_ERROR);
+            $rows = [];
+            foreach ($records as $member => $entries) {
+                foreach ($entries as $entry) {
+                    $days = [];
+                    foreach (['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as $day => $label) {
+                        if ($entry['days'] & (1 << $day)) {
+                            $days[] = $label;
+                        }
+                    }
+                    $rows[] = [
+                        'Device' => $member === 'main' ? 'Hauptgerät' : 'Zweites Farmgerät',
+                        'Description' => $entry['name'],
+                        'Type' => $entry['type'] === 0 ? 'Laden' : ($entry['type'] === 1 ? 'Entladen' : 'Typ ' . $entry['type']),
+                        'Days' => implode(', ', $days),
+                        'Window' => gmdate('H:i:s', $entry['start']) . '–' . gmdate('H:i:s', $entry['end']),
+                        'Active' => $entry['active'] ? 'Ja' : 'Nein'
+                    ];
+                }
             }
-            $row = $main;
-        } else {
-            if ($records === []) {
-                return [false, $default, 'Die Sperrzeiten konnten nicht vom Gerät gelesen werden.'];
-            }
-            $periods = reset($records);
-            $row = $periods[$key] ?? null;
+            $this->UpdateFormField('NamedIdleList', 'values', $rows);
+            $this->UpdateFormField('NamedIdleStatus', 'caption', $rows === []
+                ? 'Das Gerät meldet keine RSCP-V2-Sperrzeiten.'
+                : 'Sperrzeiten vom Gerät gelesen.');
+            $this->UpdateFormField('NamedIdleWrite', 'enabled', $this->ReadPropertyBoolean('AllowBatteryWrites'));
+        } catch (RuntimeException $error) {
+            $this->UpdateFormField('NamedIdleStatus', 'caption', $error->getMessage());
         }
-        return $row === null
-            ? [true, $default, 'Das Gerät meldet für diese Auswahl keine Sperrzeit.']
-            : [true, $row, 'Aktueller Stand vom Gerät gelesen.'];
     }
 
     private function sendBatteryCommand(string $target, array $command): string
