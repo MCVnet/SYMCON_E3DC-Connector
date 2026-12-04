@@ -279,12 +279,14 @@
     },
     {
       "type": "ExpansionPanel",
-      "caption": "Lade- und Entladesperrzeiten",
+      "name": "ChargeIdleSettings",
+      "caption": "Ladesperrzeit",
       "expanded": false,
+      "visible": false,
       "items": [
         {
           "type": "Select",
-          "name": "IdleTarget",
+          "name": "ChargeIdleTarget",
           "caption": "Zielgerät",
           "visible": false,
           "value": "",
@@ -306,27 +308,11 @@
               "value": "farm"
             }
           ],
-          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, false); } catch (Throwable $e) { echo $e->getMessage(); }"
+          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $ChargeIdleTarget ?? '', 0, $ChargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }"
         },
         {
           "type": "Select",
-          "name": "IdleType",
-          "caption": "Sperre",
-          "options": [
-            {
-              "value": 0,
-              "caption": "Laden"
-            },
-            {
-              "value": 1,
-              "caption": "Entladen"
-            }
-          ],
-          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, false); } catch (Throwable $e) { echo $e->getMessage(); }"
-        },
-        {
-          "type": "Select",
-          "name": "IdleDay",
+          "name": "ChargeIdleDay",
           "caption": "Wochentag",
           "options": [
             {
@@ -358,44 +344,158 @@
               "caption": "Sonntag"
             }
           ],
-          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, false); } catch (Throwable $e) { echo $e->getMessage(); }"
+          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $ChargeIdleTarget ?? '', 0, $ChargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }",
+          "value": 0
+        },
+        {
+          "type": "Button",
+          "caption": "Aktuelle Sperrzeit auslesen",
+          "onClick": "try { E3DCM_LoadBatteryIdlePeriod($id, $ChargeIdleTarget ?? '', 0, $ChargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }"
         },
         {
           "type": "Label",
-          "name": "IdleReadStatus",
-          "caption": "Für diese Auswahl liegt keine bestätigte Sperrzeit vor."
-        },
-        {
-          "type": "Button",
-          "caption": "Sperrzeiten auslesen",
-          "onClick": "try { E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType ?? 0, $IdleDay ?? 0, true); } catch (Throwable $e) { echo $e->getMessage(); }"
+          "name": "ChargeIdleStatus",
+          "caption": "Aktuelle Sperrzeit vor dem Bearbeiten auslesen."
         },
         {
           "type": "CheckBox",
-          "name": "IdleActive",
-          "caption": "Sperrzeit aktiv"
+          "name": "ChargeIdleActive",
+          "caption": "Sperrzeit aktiv",
+          "enabled": false
         },
         {
           "type": "ValidationTextBox",
-          "name": "IdleStart",
+          "name": "ChargeIdleStart",
           "caption": "Beginn (HH:MM)",
-          "value": "00:00"
+          "value": "00:00",
+          "enabled": false
         },
         {
           "type": "ValidationTextBox",
-          "name": "IdleEnd",
+          "name": "ChargeIdleEnd",
           "caption": "Ende (HH:MM)",
-          "value": "23:59"
+          "value": "23:59",
+          "enabled": false
         },
         {
           "type": "Button",
+          "name": "ChargeIdleWrite",
           "caption": "Sperrzeit schreiben",
-          "onClick": "try { echo E3DCM_WriteBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType, $IdleDay, $IdleActive, $IdleStart, $IdleEnd); E3DCM_LoadBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType, $IdleDay, false); } catch (Throwable $e) { echo $e->getMessage(); }",
-          "confirm": "Sperrzeit am gewählten Ziel ändern? Bei „Farm – alle Geräte“ wird sie an beide Farmgeräte geschrieben."
+          "enabled": false,
+          "confirm": "Ladesperrzeit am gewählten Ziel ändern?",
+          "onClick": "try { echo E3DCM_WriteBatteryIdlePeriod($id, $ChargeIdleTarget ?? '', 0, $ChargeIdleDay ?? 0, $ChargeIdleActive, $ChargeIdleStart, $ChargeIdleEnd); E3DCM_LoadBatteryIdlePeriod($id, $ChargeIdleTarget ?? '', 0, $ChargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }"
         }
-      ],
-      "name": "BatteryIdleSettings",
-      "visible": false
+      ]
+    },
+    {
+      "type": "ExpansionPanel",
+      "name": "DischargeIdleSettings",
+      "caption": "Entladesperrzeit",
+      "expanded": false,
+      "visible": false,
+      "items": [
+        {
+          "type": "Select",
+          "name": "DischargeIdleTarget",
+          "caption": "Zielgerät",
+          "visible": false,
+          "value": "",
+          "options": [
+            {
+              "caption": "Bitte wählen",
+              "value": ""
+            },
+            {
+              "caption": "Hauptgerät",
+              "value": "main"
+            },
+            {
+              "caption": "Zweites Farmgerät",
+              "value": "peer"
+            },
+            {
+              "caption": "Farm – alle Geräte",
+              "value": "farm"
+            }
+          ],
+          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $DischargeIdleTarget ?? '', 1, $DischargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }"
+        },
+        {
+          "type": "Select",
+          "name": "DischargeIdleDay",
+          "caption": "Wochentag",
+          "options": [
+            {
+              "value": 0,
+              "caption": "Montag"
+            },
+            {
+              "value": 1,
+              "caption": "Dienstag"
+            },
+            {
+              "value": 2,
+              "caption": "Mittwoch"
+            },
+            {
+              "value": 3,
+              "caption": "Donnerstag"
+            },
+            {
+              "value": 4,
+              "caption": "Freitag"
+            },
+            {
+              "value": 5,
+              "caption": "Samstag"
+            },
+            {
+              "value": 6,
+              "caption": "Sonntag"
+            }
+          ],
+          "onChange": "try { E3DCM_LoadBatteryIdlePeriod($id, $DischargeIdleTarget ?? '', 1, $DischargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }",
+          "value": 0
+        },
+        {
+          "type": "Button",
+          "caption": "Aktuelle Sperrzeit auslesen",
+          "onClick": "try { E3DCM_LoadBatteryIdlePeriod($id, $DischargeIdleTarget ?? '', 1, $DischargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }"
+        },
+        {
+          "type": "Label",
+          "name": "DischargeIdleStatus",
+          "caption": "Aktuelle Sperrzeit vor dem Bearbeiten auslesen."
+        },
+        {
+          "type": "CheckBox",
+          "name": "DischargeIdleActive",
+          "caption": "Sperrzeit aktiv",
+          "enabled": false
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "DischargeIdleStart",
+          "caption": "Beginn (HH:MM)",
+          "value": "00:00",
+          "enabled": false
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "DischargeIdleEnd",
+          "caption": "Ende (HH:MM)",
+          "value": "23:59",
+          "enabled": false
+        },
+        {
+          "type": "Button",
+          "name": "DischargeIdleWrite",
+          "caption": "Sperrzeit schreiben",
+          "enabled": false,
+          "confirm": "Entladesperrzeit am gewählten Ziel ändern?",
+          "onClick": "try { echo E3DCM_WriteBatteryIdlePeriod($id, $DischargeIdleTarget ?? '', 1, $DischargeIdleDay ?? 0, $DischargeIdleActive, $DischargeIdleStart, $DischargeIdleEnd); E3DCM_LoadBatteryIdlePeriod($id, $DischargeIdleTarget ?? '', 1, $DischargeIdleDay ?? 0); } catch (Throwable $e) { echo $e->getMessage(); }"
+        }
+      ]
     }
   ]
 }

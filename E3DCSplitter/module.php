@@ -308,6 +308,10 @@ class E3DCSplitter extends IPSModule
             if (is_array($period) && array_is_list($period) && count($period) === 5
                 && is_int($period[0]) && is_int($period[1]) && is_bool($period[2])
                 && is_string($period[3]) && is_string($period[4])) {
+                // Retain the read-before-write requirement for script calls as well.
+                foreach ($farm ? ['main', 'peer'] : [$target] as $member) {
+                    $client->readIdlePeriods(...$endpoints[$member]);
+                }
                 if ($farm) {
                     $results = [];
                     foreach (['main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'] as $member => $label) {
@@ -316,7 +320,7 @@ class E3DCSplitter extends IPSModule
                             $this->storeIdlePeriods($member, $endpoints[$member], $periods);
                             $result = 'bestätigt und zurückgelesen';
                         } catch (RuntimeException $error) {
-                            $this->storeIdlePeriods($member, $endpoints[$member], []);
+                            $this->storeIdlePeriods($member, $endpoints[$member], null);
                             $result = 'nicht verifiziert – ' . $error->getMessage();
                         }
                         $results[] = $label . ': ' . $result;
@@ -326,7 +330,7 @@ class E3DCSplitter extends IPSModule
                 try {
                     $periods = $client->writeIdlePeriod(...[...$endpoints[$target], ...$period]);
                 } catch (RuntimeException $error) {
-                    $this->storeIdlePeriods($target, $endpoints[$target], []);
+                    $this->storeIdlePeriods($target, $endpoints[$target], null);
                     throw $error;
                 }
                 $this->storeIdlePeriods($target, $endpoints[$target], $periods);
@@ -383,7 +387,7 @@ class E3DCSplitter extends IPSModule
                         $periods = $client->readIdlePeriods(...$endpoints[$member]);
                         $this->storeIdlePeriods($member, $endpoints[$member], $periods);
                     } catch (RuntimeException $error) {
-                        $this->storeIdlePeriods($member, $endpoints[$member], []);
+                        $this->storeIdlePeriods($member, $endpoints[$member], null);
                         $this->SendDebug('RSCP Sperrzeiten ' . $member, $error->getMessage(), 0);
                     }
                 }
@@ -393,14 +397,15 @@ class E3DCSplitter extends IPSModule
         }
         $saved = json_decode($this->ReadAttributeString('BatteryIdlePeriods'), true) ?? [];
         foreach ($targets as $member) {
-            if (isset($endpoints[$member]) && ($saved[$member]['endpoint'] ?? null) === array_slice($endpoints[$member], 0, 2)) {
+            if (isset($endpoints[$member]) && ($saved[$member]['endpoint'] ?? null) === array_slice($endpoints[$member], 0, 2)
+                && is_array($saved[$member]['periods'] ?? null)) {
                 $result[$member] = $saved[$member]['periods'];
             }
         }
         return json_encode($result, JSON_THROW_ON_ERROR);
     }
 
-    private function storeIdlePeriods(string $target, array $endpoint, array $periods): void
+    private function storeIdlePeriods(string $target, array $endpoint, ?array $periods): void
     {
         $saved = json_decode($this->ReadAttributeString('BatteryIdlePeriods'), true) ?? [];
         $saved[$target] = ['endpoint' => array_slice($endpoint, 0, 2), 'periods' => $periods];

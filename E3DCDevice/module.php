@@ -99,22 +99,6 @@ class E3DCDevice extends IPSModule
             }
             unset($field);
         }
-        if ($this->hasManualBatteryCapacity($this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'))) {
-            $state = $this->idleFormState('', 0, 0, false);
-            foreach ($form['actions'] as &$panel) {
-                if (($panel['name'] ?? '') !== 'BatteryIdleSettings') {
-                    continue;
-                }
-                foreach ($panel['items'] as &$item) {
-                    $name = $item['name'] ?? '';
-                    if (isset($state[$name])) {
-                        $item[$name === 'IdleReadStatus' ? 'caption' : 'value'] = $state[$name];
-                    }
-                }
-                unset($item);
-            }
-            unset($panel);
-        }
         return json_encode($form, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
@@ -135,8 +119,10 @@ class E3DCDevice extends IPSModule
             'ForecastSettings' => $kind === 'overview',
             'AllowBatteryWrites' => $kind === 'battery',
             'BatteryChargeSettings' => $singleBattery,
-            'BatteryIdleSettings' => $kind === 'battery',
-            'IdleTarget' => $kind === 'battery' && !$singleBattery
+            'ChargeIdleSettings' => $kind === 'battery',
+            'DischargeIdleSettings' => $kind === 'battery',
+            'ChargeIdleTarget' => $kind === 'battery' && !$singleBattery,
+            'DischargeIdleTarget' => $kind === 'battery' && !$singleBattery
         ];
     }
 
@@ -150,41 +136,63 @@ class E3DCDevice extends IPSModule
         return $this->sendBatteryCommand($target, ['period' => [$type, $day, $active, $start, $end]]);
     }
 
-    public function LoadBatteryIdlePeriod(string $target, int $type, int $day, bool $refresh): void
+    public function LoadBatteryIdlePeriod(string $target, int $type, int $day): void
     {
-        foreach ($this->idleFormState($target, $type, $day, $refresh) as $name => $value) {
-            $this->UpdateFormField($name, $name === 'IdleReadStatus' ? 'caption' : 'value', $value);
+        $prefix = $type === 0 ? 'ChargeIdle' : 'DischargeIdle';
+        foreach (['Active', 'Start', 'End', 'Write'] as $name) {
+            $this->UpdateFormField($prefix . $name, 'enabled', false);
         }
+        try {
+            [$ready, $row, $status] = $this->readIdleFormState($target, $type, $day);
+        } catch (RuntimeException $error) {
+            $this->UpdateFormField($prefix . 'Status', 'caption', $error->getMessage());
+            return;
+        }
+        $this->UpdateFormField($prefix . 'Status', 'caption', $status);
+        foreach (['Active', 'Start', 'End'] as $index => $name) {
+            $this->UpdateFormField($prefix . $name, 'value', $row[$index]);
+            $this->UpdateFormField($prefix . $name, 'enabled', $ready);
+        }
+        $this->UpdateFormField($prefix . 'Write', 'enabled', $ready && $this->ReadPropertyBoolean('AllowBatteryWrites'));
     }
 
-    private function idleFormState(string $target, int $type, int $day, bool $refresh): array
+    private function readIdleFormState(string $target, int $type, int $day): array
     {
-        $state = ['IdleActive' => false, 'IdleStart' => '00:00', 'IdleEnd' => '23:59',
-            'IdleReadStatus' => 'Für diese Auswahl liegt keine bestätigte Sperrzeit vor.'];
+        $default = [false, '00:00', '23:59'];
         if (!$this->HasActiveParent()) {
-            return $state;
+            return [false, $default, 'Der RSCP-Splitter ist nicht aktiv.'];
+        }
+        if ($target === '' && !$this->hasManualBatteryCapacity(
+            $this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'))) {
+            return [false, $default, 'Zuerst ein Zielgerät auswählen.'];
         }
         $splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
-        $reply = E3DCS_GetBatteryIdlePeriods($splitter, $this->InstanceID, $target, $refresh);
+        $reply = E3DCS_GetBatteryIdlePeriods($splitter, $this->InstanceID, $target, true);
         $records = json_decode($reply, true) ?? [];
         $key = $type . ':' . $day;
         if ($target === 'farm') {
+            if (!isset($records['main'], $records['peer'])) {
+                return [false, $default, 'Die Sperrzeiten konnten nicht von beiden Farmgeräten gelesen werden.'];
+            }
             $main = $records['main'][$key] ?? null;
             $peer = $records['peer'][$key] ?? null;
-            if ($main === null || $peer === null || $main !== $peer) {
-                $state['IdleReadStatus'] = 'Für beide Farmgeräte liegt keine identische bestätigte Sperrzeit vor.';
-                return $state;
+            if ($main !== $peer) {
+                $describe = static fn (?array $row): string => $row === null ? 'kein Eintrag'
+                    : ($row[0] ? 'aktiv ' : 'inaktiv ') . $row[1] . '–' . $row[2];
+                return [true, $default, 'Unterschiedliche Einstellungen. Hauptgerät: ' . $describe($main)
+                    . '. Zweites Farmgerät: ' . $describe($peer) . '.'];
             }
             $row = $main;
         } else {
+            if ($records === []) {
+                return [false, $default, 'Die Sperrzeiten konnten nicht vom Gerät gelesen werden.'];
+            }
             $periods = reset($records);
             $row = $periods[$key] ?? null;
         }
-        if ($row !== null) {
-            [$state['IdleActive'], $state['IdleStart'], $state['IdleEnd']] = $row;
-            $state['IdleReadStatus'] = 'Vom E3/DC-Gerät zurückgelesene Sperrzeit.';
-        }
-        return $state;
+        return $row === null
+            ? [true, $default, 'Das Gerät meldet für diese Auswahl keine Sperrzeit.']
+            : [true, $row, 'Aktueller Stand vom Gerät gelesen.'];
     }
 
     private function sendBatteryCommand(string $target, array $command): string
