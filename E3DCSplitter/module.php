@@ -227,6 +227,52 @@ class E3DCSplitter extends IPSModule
         return $requests;
     }
 
+    /** Execute a command only for an explicitly enabled battery instance on this splitter. */
+    public function ApplyBatteryCommand(int $device, string $requestedTarget, string $command): string
+    {
+        if (!IPS_InstanceExists($device)) {
+            throw new RuntimeException('Die Batterieinstanz ist nicht vorhanden.');
+        }
+        $instance = IPS_GetInstance($device);
+        if ($instance['ConnectionID'] !== $this->InstanceID
+            || $instance['ModuleInfo']['ModuleID'] !== '{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}'
+            || IPS_GetProperty($device, 'Kind') !== 'battery' || !IPS_GetProperty($device, 'AllowBatteryWrites')) {
+            throw new RuntimeException('Zuerst RSCP-Schreibbefehle in der Batterieinstanz freigeben.');
+        }
+        if (IPS_GetInstance($this->InstanceID)['InstanceStatus'] !== IS_ACTIVE) {
+            throw new RuntimeException('Der RSCP-Splitter ist nicht aktiv.');
+        }
+        $data = json_decode($command, true, 512, JSON_THROW_ON_ERROR);
+        $target = IPS_GetProperty($device, 'Target');
+        $overview = in_array($target, ['all', 'farm'], true);
+        $target = $overview ? $requestedTarget : $target;
+        $endpoint = $this->endpoints()[$target] ?? null;
+        if (!in_array($target, ['main', 'peer'], true) || $endpoint === null) {
+            throw new RuntimeException('Das gewählte Einzelgerät ist im Splitter nicht eingerichtet.');
+        }
+        $lock = 'E3DCS.' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 1000)) {
+            throw new RuntimeException('Eine RSCP-Abfrage läuft bereits. Bitte erneut versuchen.');
+        }
+        try {
+            $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
+            $period = $data['period'] ?? null;
+            if (is_array($period) && array_is_list($period) && count($period) === 5
+                && is_int($period[0]) && is_int($period[1]) && is_bool($period[2])
+                && is_string($period[3]) && is_string($period[4])) {
+                $client->writeIdlePeriod(...[...$endpoint, ...$period]);
+                return 'Sperrzeit vom E3/DC-Gerät bestätigt und zurückgelesen.';
+            }
+            if (!$overview && is_string($data['setting'] ?? null) && is_int($data['value'] ?? null)) {
+                $client->writeSetting(...[...$endpoint, $data['setting'], $data['value']]);
+                return 'RSCP-Befehl vom E3/DC-Gerät bestätigt.';
+            }
+            throw new RuntimeException('Ungültiger RSCP-Befehl für diese Batterieinstanz.');
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
     private function inventoryTopology(): array
     {
         return array_map(static fn (array $endpoint): array => array_slice($endpoint, 0, 2), $this->endpoints());

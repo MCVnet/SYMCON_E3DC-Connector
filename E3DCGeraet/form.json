@@ -135,6 +135,12 @@
           "caption": "Gerätedetails, Phasenwerte und RSCP-Rohdaten"
         }
       ]
+    },
+    {
+      "type": "CheckBox",
+      "name": "AllowBatteryWrites",
+      "caption": "Lokale RSCP-Schreibbefehle freigeben",
+      "visible": false
     }
   ],
   "actions": [
@@ -144,6 +150,190 @@
       "caption": "IPSView Energiefluss anlegen",
       "visible": false,
       "onClick": "echo E3DCM_CreateIpsView($id);"
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "RSCP-Ladeeinstellungen",
+      "expanded": false,
+      "items": [
+        {
+          "type": "Select",
+          "name": "RscpSetting",
+          "caption": "Einstellung",
+          "options": [
+            {
+              "value": "Leistungslimits",
+              "caption": "Leistungslimits"
+            },
+            {
+              "value": "Ladelimit",
+              "caption": "Ladelimit"
+            },
+            {
+              "value": "Entladelimit",
+              "caption": "Entladelimit"
+            },
+            {
+              "value": "Entladeschwelle",
+              "caption": "Entladeschwelle"
+            },
+            {
+              "value": "Stromsparen",
+              "caption": "Stromsparen"
+            },
+            {
+              "value": "Wetterbasiertes Laden",
+              "caption": "Wetterbasiertes Laden"
+            },
+            {
+              "value": "Wallbox priorisieren",
+              "caption": "Wallbox priorisieren"
+            },
+            {
+              "value": "Batterie zur Wallbox entladen",
+              "caption": "Batterie zur Wallbox entladen"
+            }
+          ]
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "RscpSettingValue",
+          "caption": "Wert in W, bei Schaltern 0 oder 1",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        {
+          "type": "Button",
+          "caption": "Einstellung schreiben",
+          "onClick": "try { echo E3DCM_WriteBatterySetting($id, $RscpSetting, $RscpSettingValue); } catch (Throwable $e) { echo $e->getMessage(); }",
+          "confirm": "Einstellung am ausgewählten E3/DC-Gerät ändern?"
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "ManualChargeWh",
+          "caption": "Manuelle Ladung (Wh)",
+          "minimum": 1,
+          "maximum": 100000,
+          "value": 1
+        },
+        {
+          "type": "Button",
+          "caption": "Manuelle Ladung starten",
+          "onClick": "try { echo E3DCM_WriteBatterySetting($id, \"Manuelle Ladung (Wh)\", $ManualChargeWh); } catch (Throwable $e) { echo $e->getMessage(); }",
+          "confirm": "Die manuelle Ladung kann Netzstrom beziehen. Am ausgewählten Gerät starten?"
+        },
+        {
+          "type": "Button",
+          "caption": "Notstromtest starten",
+          "onClick": "try { echo E3DCM_WriteBatterySetting($id, \"Notstromtest starten\", 1); } catch (Throwable $e) { echo $e->getMessage(); }",
+          "confirm": "Der Notstromtest kann die Stromversorgung unterbrechen. Test wirklich starten?"
+        }
+      ],
+      "name": "BatteryChargeSettings",
+      "visible": false
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "Lade- und Entladesperrzeiten",
+      "expanded": false,
+      "items": [
+        {
+          "type": "Select",
+          "name": "IdleTarget",
+          "caption": "Zielgerät",
+          "visible": false,
+          "value": "",
+          "options": [
+            {
+              "caption": "Bitte wählen",
+              "value": ""
+            },
+            {
+              "caption": "Hauptgerät",
+              "value": "main"
+            },
+            {
+              "caption": "Zweites Farmgerät",
+              "value": "peer"
+            }
+          ]
+        },
+        {
+          "type": "Select",
+          "name": "IdleType",
+          "caption": "Sperre",
+          "options": [
+            {
+              "value": 0,
+              "caption": "Laden"
+            },
+            {
+              "value": 1,
+              "caption": "Entladen"
+            }
+          ]
+        },
+        {
+          "type": "Select",
+          "name": "IdleDay",
+          "caption": "Wochentag",
+          "options": [
+            {
+              "value": 0,
+              "caption": "Montag"
+            },
+            {
+              "value": 1,
+              "caption": "Dienstag"
+            },
+            {
+              "value": 2,
+              "caption": "Mittwoch"
+            },
+            {
+              "value": 3,
+              "caption": "Donnerstag"
+            },
+            {
+              "value": 4,
+              "caption": "Freitag"
+            },
+            {
+              "value": 5,
+              "caption": "Samstag"
+            },
+            {
+              "value": 6,
+              "caption": "Sonntag"
+            }
+          ]
+        },
+        {
+          "type": "CheckBox",
+          "name": "IdleActive",
+          "caption": "Sperrzeit aktiv"
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "IdleStart",
+          "caption": "Beginn (HH:MM)",
+          "value": "00:00"
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "IdleEnd",
+          "caption": "Ende (HH:MM)",
+          "value": "23:59"
+        },
+        {
+          "type": "Button",
+          "caption": "Sperrzeit schreiben",
+          "onClick": "try { echo E3DCM_WriteBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType, $IdleDay, $IdleActive, $IdleStart, $IdleEnd); } catch (Throwable $e) { echo $e->getMessage(); }",
+          "confirm": "Sperrzeit für den ausgewählten Wochentag ändern?"
+        }
+      ],
+      "name": "BatteryIdleSettings",
+      "visible": false
     }
   ]
 }

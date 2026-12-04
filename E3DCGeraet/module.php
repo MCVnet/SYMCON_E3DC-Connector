@@ -30,6 +30,7 @@ class E3DCGeraet extends IPSModule
         $this->RegisterPropertyString('Theme', 'light');
         $this->RegisterPropertyString('EnergyFlowCss', '');
         $this->RegisterPropertyBoolean('ExposeDeviceDetails', false);
+        $this->RegisterPropertyBoolean('AllowBatteryWrites', false);
         $this->RegisterPropertyInteger('ForecastSource', 0);
         $this->RegisterPropertyFloat('BatteryCapacityKWh', 0.0);
     }
@@ -78,18 +79,16 @@ class E3DCGeraet extends IPSModule
     public function GetConfigurationForm(): string
     {
         $form = json_decode(file_get_contents(__DIR__ . '/form.json'), true, 512, JSON_THROW_ON_ERROR);
-        foreach ($form['elements'] as &$field) {
-            if (($field['name'] ?? '') === 'BatteryCapacityKWh') {
-                $field['visible'] = $this->hasManualBatteryCapacity(
-                    $this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'));
-            }
-        }
-        $overview = $this->ReadPropertyString('Kind') === 'overview';
-        unset($field);
+        $visibility = $this->deviceFormVisibility($this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'));
         foreach (['elements', 'actions'] as $section) {
             foreach ($form[$section] as &$field) {
-                if (in_array($field['name'] ?? '', ['VisualizationSettings', 'IpsViewAction', 'ForecastSettings'], true)) {
-                    $field['visible'] = $overview;
+                if (isset($visibility[$field['name'] ?? ''])) {
+                    $field['visible'] = $visibility[$field['name']];
+                }
+                foreach ($field['items'] ?? [] as $index => $item) {
+                    if (isset($visibility[$item['name'] ?? ''])) {
+                        $field['items'][$index]['visible'] = $visibility[$item['name']];
+                    }
                 }
             }
             unset($field);
@@ -99,10 +98,43 @@ class E3DCGeraet extends IPSModule
 
     public function UpdateBatteryCapacityField(string $kind, string $target): void
     {
-        $this->UpdateFormField('BatteryCapacityKWh', 'visible', $this->hasManualBatteryCapacity($kind, $target));
-        $this->UpdateFormField('VisualizationSettings', 'visible', $kind === 'overview');
-        $this->UpdateFormField('IpsViewAction', 'visible', $kind === 'overview');
-        $this->UpdateFormField('ForecastSettings', 'visible', $kind === 'overview');
+        foreach ($this->deviceFormVisibility($kind, $target) as $name => $visible) {
+            $this->UpdateFormField($name, 'visible', $visible);
+        }
+    }
+
+    private function deviceFormVisibility(string $kind, string $target): array
+    {
+        $singleBattery = $this->hasManualBatteryCapacity($kind, $target);
+        return [
+            'BatteryCapacityKWh' => $singleBattery,
+            'VisualizationSettings' => $kind === 'overview',
+            'IpsViewAction' => $kind === 'overview',
+            'ForecastSettings' => $kind === 'overview',
+            'AllowBatteryWrites' => $kind === 'battery',
+            'BatteryChargeSettings' => $singleBattery,
+            'BatteryIdleSettings' => $kind === 'battery',
+            'IdleTarget' => $kind === 'battery' && !$singleBattery
+        ];
+    }
+
+    public function WriteBatterySetting(string $setting, int $value): string
+    {
+        return $this->sendBatteryCommand('', ['setting' => $setting, 'value' => $value]);
+    }
+
+    public function WriteBatteryIdlePeriod(string $target, int $type, int $day, bool $active, string $start, string $end): string
+    {
+        return $this->sendBatteryCommand($target, ['period' => [$type, $day, $active, $start, $end]]);
+    }
+
+    private function sendBatteryCommand(string $target, array $command): string
+    {
+        if (!$this->HasActiveParent()) {
+            throw new RuntimeException('Der RSCP-Splitter ist nicht aktiv.');
+        }
+        $splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+        return E3DCS_ApplyBatteryCommand($splitter, $this->InstanceID, $target, json_encode($command, JSON_THROW_ON_ERROR));
     }
 
     private function hasManualBatteryCapacity(string $kind, string $target): bool
