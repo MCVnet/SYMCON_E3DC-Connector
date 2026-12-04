@@ -53,10 +53,19 @@ class E3DCDevice extends IPSModule
         if ($details !== false && IPS_VariableExists($details)) {
             IPS_SetHidden($details, !$this->ReadPropertyBoolean('ExposeDeviceDetails'));
         }
-        foreach (array_keys(array_merge(['EnergyFlow' => ''], ...array_values(self::FIELDS))) as $ident) {
+        // Remove the obsolete visualization variable from devices previously used as an energy overview.
+        $flow = @IPS_GetObjectIDByIdent('EnergyFlow', $this->InstanceID);
+        if ($flow !== false && IPS_VariableExists($flow)) {
+            if ($kind === 'overview') {
+                IPS_SetHidden($flow, false);
+            } else {
+                $this->UnregisterVariable('EnergyFlow');
+            }
+        }
+        foreach (array_keys(array_merge(...array_values(self::FIELDS))) as $ident) {
             $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
             if ($id !== false && IPS_VariableExists($id)) {
-                IPS_SetHidden($id, !isset($selected[$ident]) && !($kind === 'overview' && $ident === 'EnergyFlow'));
+                IPS_SetHidden($id, !isset($selected[$ident]));
             }
         }
         // Keep archived variables when changing view, but hide unrelated accessory readings.
