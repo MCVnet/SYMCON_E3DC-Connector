@@ -20,7 +20,7 @@ Im neuen Aufbau sind die Live-Messwerte und die Kachel testbar. Tageswerte, auto
 
 ### Batteriekapazität der Übersicht
 
-In der Geräteinstanz **Batterien** mit dem RSCP-Ziel **Anlagenübersicht** die installierte Gesamtkapazität in kWh eingeben und speichern. Der manuelle Wert steht als Variable **Installierte Batteriekapazität (kWh)** bereit. Der Wert 0 blendet die Variable aus. Beispiel für drei Speichertürme: 11,80 + 14,75 + 14,75 = 41,30 kWh.
+Im Konfigurator ist die Hauptzeile **Batterien – Farmcontroller** die Batterieübersicht der Farm. In den darunter aufgeführten Batterieinstanzen **Hauptgerät** und **Zweites Farmgerät** jeweils die gesamte installierte Kapazität des betreffenden Hauskraftwerks in kWh eingeben. Der Farmcontroller zeigt die Summe, sobald beide Geräte einen eindeutigen positiven Wert haben. Für ein Einzelgerät wird die konfigurierte Kapazität des Hauptgeräts angezeigt.
 
 ## Voraussetzungen
 

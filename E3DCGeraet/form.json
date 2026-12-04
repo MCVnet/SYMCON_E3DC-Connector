@@ -85,7 +85,7 @@
     {
       "type": "NumberSpinner",
       "name": "BatteryCapacityKWh",
-      "caption": "Installierte Batteriekapazität gesamt (0 = aus)",
+      "caption": "Installierte Batteriekapazität dieses Geräts (0 = aus)",
       "suffix": "kWh",
       "digits": 2,
       "minimum": 0,

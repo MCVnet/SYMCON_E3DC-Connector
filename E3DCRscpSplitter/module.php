@@ -76,7 +76,7 @@ class E3DCRscpSplitter extends IPSModule
         return json_encode([
             'targets' => array_keys($this->endpoints()),
             'inventory' => $this->inventory(),
-            'snapshot' => json_decode($this->GetBuffer('Snapshot'), true) ?? []
+            'snapshot' => $this->withBatteryCapacities(json_decode($this->GetBuffer('Snapshot'), true) ?? [])
         ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
@@ -506,8 +506,36 @@ class E3DCRscpSplitter extends IPSModule
         }
     }
 
+    /** Read capacity settings once per snapshot from battery instances on this splitter. */
+    private function withBatteryCapacities(array $snapshot): array
+    {
+        $endpoints = $this->endpoints();
+        $values = [];
+        foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
+            if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID || IPS_GetProperty($id, 'Kind') !== 'battery') {
+                continue;
+            }
+            $target = IPS_GetProperty($id, 'Target');
+            if (in_array($target, ['main', 'peer'], true)) {
+                $capacity = (float) IPS_GetProperty($id, 'BatteryCapacityKWh');
+                if (is_finite($capacity) && $capacity > 0) {
+                    $values[$target][(string) $capacity] = $capacity;
+                }
+            }
+        }
+        $snapshot['primary'] = isset($endpoints['farm']) ? 'farm' : 'main';
+        $snapshot['batteryCapacities'] = [];
+        foreach ($values as $target => $configured) {
+            if (count($configured) === 1) {
+                $snapshot['batteryCapacities'][$target] = reset($configured);
+            }
+        }
+        return $snapshot;
+    }
+
     private function publish(array $snapshot): void
     {
+        $snapshot = $this->withBatteryCapacities($snapshot);
         $this->SetBuffer('Snapshot', json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
         $this->SendDataToChildren(json_encode(['DataID' => '{1FE755F3-0303-4986-A350-855E2C2B7712}', 'Snapshot' => $snapshot],
             JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));

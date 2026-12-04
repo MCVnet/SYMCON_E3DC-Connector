@@ -57,6 +57,7 @@ class E3DCGeraet extends IPSModule
             $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
             $snapshot = is_string($reply) ? (json_decode($reply, true)['snapshot'] ?? []) : [];
             if (is_array($snapshot)) {
+                $this->applyBatteryCapacity($snapshot);
                 $this->updateMeasurements($snapshot);
             }
         }
@@ -67,7 +68,7 @@ class E3DCGeraet extends IPSModule
         $form = json_decode(file_get_contents(__DIR__ . '/form.json'), true, 512, JSON_THROW_ON_ERROR);
         foreach ($form['elements'] as &$field) {
             if (($field['name'] ?? '') === 'BatteryCapacityKWh') {
-                $field['visible'] = $this->isBatteryOverview(
+                $field['visible'] = $this->hasManualBatteryCapacity(
                     $this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'));
             }
         }
@@ -77,20 +78,33 @@ class E3DCGeraet extends IPSModule
 
     public function UpdateBatteryCapacityField(string $kind, string $target): void
     {
-        $this->UpdateFormField('BatteryCapacityKWh', 'visible', $this->isBatteryOverview($kind, $target));
+        $this->UpdateFormField('BatteryCapacityKWh', 'visible', $this->hasManualBatteryCapacity($kind, $target));
     }
 
-    private function isBatteryOverview(string $kind, string $target): bool
+    private function hasManualBatteryCapacity(string $kind, string $target): bool
     {
-        return $kind === 'battery' && $target === 'all';
+        return $kind === 'battery' && in_array($target, ['main', 'peer'], true);
     }
 
-    private function applyBatteryCapacity(): void
+    private function applyBatteryCapacity(array $snapshot = []): void
     {
         $ident = 'BatteryCapacityKWh';
-        $capacity = $this->ReadPropertyFloat($ident);
-        $configured = $this->isBatteryOverview($this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'))
-            && is_finite($capacity) && $capacity > 0;
+        $kind = $this->ReadPropertyString('Kind');
+        $target = $this->ReadPropertyString('Target');
+        $capacity = 0.0;
+        if ($this->hasManualBatteryCapacity($kind, $target)) {
+            $capacity = $this->ReadPropertyFloat($ident);
+        } elseif ($kind === 'battery' && isset($snapshot['batteryCapacities'])) {
+            $values = $snapshot['batteryCapacities'];
+            if ($target === 'farm' || ($target === 'all' && ($snapshot['primary'] ?? '') === 'farm')) {
+                if (isset($values['main'], $values['peer'])) {
+                    $capacity = round($values['main'] + $values['peer'], 2);
+                }
+            } elseif ($target === 'all') {
+                $capacity = $values['main'] ?? $this->ReadPropertyFloat($ident);
+            }
+        }
+        $configured = is_finite($capacity) && $capacity > 0;
         if ($configured) {
             $this->RegisterVariableFloat($ident, 'Installierte Batteriekapazität (kWh)', '', 40);
             $this->SetValue($ident, $capacity);
@@ -108,6 +122,10 @@ class E3DCGeraet extends IPSModule
     {
         $message = json_decode($JSONString, true);
         if (($message['DataID'] ?? '') === '{1FE755F3-0303-4986-A350-855E2C2B7712}' && is_array($message['Snapshot'] ?? null)) {
+            if ($this->ReadPropertyString('Kind') === 'battery'
+                && in_array($this->ReadPropertyString('Target'), ['all', 'farm'], true)) {
+                $this->applyBatteryCapacity($message['Snapshot']);
+            }
             $this->updateMeasurements($message['Snapshot']);
         }
     }
