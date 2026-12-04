@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/EnergyFlowTile.php';
+require_once __DIR__ . '/../libs/IpsViewEnergyFlow.php';
 
 class E3DCGeraet extends IPSModule
 {
@@ -27,6 +28,8 @@ class E3DCGeraet extends IPSModule
         $this->RegisterPropertyString('Target', 'main');
         $this->RegisterPropertyInteger('Index', 0);
         $this->RegisterPropertyString('Theme', 'light');
+        $this->RegisterPropertyString('EnergyFlowCss', '');
+        $this->RegisterPropertyInteger('ForecastSource', 0);
         $this->RegisterPropertyFloat('BatteryCapacityKWh', 0.0);
     }
 
@@ -52,6 +55,7 @@ class E3DCGeraet extends IPSModule
             }
         }
         $this->applyBatteryCapacity();
+        $this->publishSolarForecast();
         $this->updateMeasurements([]);
         if ($this->HasActiveParent()) {
             $reply = $this->SendDataToParent(json_encode(['DataID' => '{52F4A911-7B99-46ED-B7EF-24E203F91619}']));
@@ -72,13 +76,25 @@ class E3DCGeraet extends IPSModule
                     $this->ReadPropertyString('Kind'), $this->ReadPropertyString('Target'));
             }
         }
+        $overview = $this->ReadPropertyString('Kind') === 'overview';
         unset($field);
+        foreach (['elements', 'actions'] as $section) {
+            foreach ($form[$section] as &$field) {
+                if (in_array($field['name'] ?? '', ['VisualizationSettings', 'IpsViewAction', 'ForecastSettings'], true)) {
+                    $field['visible'] = $overview;
+                }
+            }
+            unset($field);
+        }
         return json_encode($form, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
     public function UpdateBatteryCapacityField(string $kind, string $target): void
     {
         $this->UpdateFormField('BatteryCapacityKWh', 'visible', $this->hasManualBatteryCapacity($kind, $target));
+        $this->UpdateFormField('VisualizationSettings', 'visible', $kind === 'overview');
+        $this->UpdateFormField('IpsViewAction', 'visible', $kind === 'overview');
+        $this->UpdateFormField('ForecastSettings', 'visible', $kind === 'overview');
     }
 
     private function hasManualBatteryCapacity(string $kind, string $target): bool
@@ -126,6 +142,7 @@ class E3DCGeraet extends IPSModule
                 && in_array($this->ReadPropertyString('Target'), ['all', 'farm'], true)) {
                 $this->applyBatteryCapacity($message['Snapshot']);
             }
+            $this->publishSolarForecast();
             $this->updateMeasurements($message['Snapshot']);
         }
     }
@@ -178,10 +195,89 @@ class E3DCGeraet extends IPSModule
             $this->RegisterVariableString('EnergyFlow', 'Energiefluss', '~HTMLBox', 100);
             $html = \E3DCConnector\EnergyFlowTile::render($power, $power['Autarky'] ?? null,
                 isset($power['SOC']) ? (float) $power['SOC'] : null, null, $status,
-                $this->ReadPropertyString('Theme'), '');
+                $this->ReadPropertyString('Theme'), $this->ReadPropertyString('EnergyFlowCss'));
             if ($this->GetValue('EnergyFlow') !== $html) {
                 $this->SetValue('EnergyFlow', $html);
             }
+        }
+    }
+
+    private function publishSolarForecast(): void
+    {
+        $source = $this->ReadPropertyInteger('ForecastSource');
+        $configured = $this->ReadPropertyString('Kind') === 'overview' && $source > 0;
+        foreach (['SolarForecast', 'SolarForecastAvailable'] as $ident) {
+            $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($id !== false && IPS_VariableExists($id)) {
+                IPS_SetHidden($id, !$configured);
+            }
+        }
+        if (!$configured) {
+            return;
+        }
+        $this->RegisterVariableFloat('SolarForecast', 'Solarprognose heute (kWh)', '', 110);
+        $this->RegisterVariableBoolean('SolarForecastAvailable', 'Solarprognose verfügbar', '', 120);
+        $value = IPS_VariableExists($source) && IPS_GetParent($source) !== $this->InstanceID ? GetValue($source) : null;
+        $valid = (is_float($value) || is_int($value)) && is_finite($value) && $value >= 0;
+        $this->SetValue('SolarForecastAvailable', $valid);
+        if ($valid) {
+            $this->SetValue('SolarForecast', (float) $value);
+        }
+    }
+
+    /** Create an editable native IPSView using this instance's live variables. */
+    public function CreateIpsView(): string
+    {
+        if ($this->ReadPropertyString('Kind') !== 'overview') {
+            return 'IPSView ist für Energieübersichten verfügbar.';
+        }
+        if (!defined('MEDIATYPE_IPSVIEW')) {
+            return 'Dieser Symcon-Server unterstützt den Medientyp IPSView nicht.';
+        }
+        $lock = 'E3DCM.IpsView.' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 0)) {
+            return 'Die IPSView wird bereits angelegt.';
+        }
+        try {
+            $ident = 'IpsViewEnergyFlow';
+            $existing = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($existing !== false) {
+                return IPS_MediaExists($existing)
+                    ? 'Die IPSView ist bereits vorhanden (Objekt-ID ' . $existing . ').'
+                    : 'Die Kennung für die IPSView ist bereits belegt.';
+            }
+            $ids = [];
+            foreach (['PV' => 'PV', 'Grid' => 'Grid', 'Battery' => 'Battery', 'Wallbox' => 'WallboxPower',
+                'Consumption' => 'House', 'SOC' => 'SOC', 'Autarky' => 'Autarky'] as $part => $variable) {
+                $id = @IPS_GetObjectIDByIdent($variable, $this->InstanceID);
+                $ids[$part] = $id !== false && IPS_VariableExists($id) ? $id : 0;
+            }
+            if (!$ids['PV'] || !$ids['Grid'] || !$ids['Consumption']) {
+                return 'Zuerst Live-Werte der Energieübersicht auslesen.';
+            }
+
+            $media = IPS_CreateMedia(MEDIATYPE_IPSVIEW);
+            if ($media <= 0) {
+                return 'Das IPSView-Medienobjekt konnte nicht angelegt werden.';
+            }
+            $name = 'E3/DC Energiefluss';
+            $saved = false;
+            try {
+                $content = \E3DCConnector\IpsViewEnergyFlow::render($media, $name, $ids, null);
+                $saved = IPS_SetMediaFile($media, 'media/' . $media . '.ipsView', false)
+                    && IPS_SetMediaContent($media, base64_encode($content))
+                    && IPS_SetName($media, $name)
+                    && IPS_SetParent($media, $this->InstanceID)
+                    && IPS_SetIdent($media, $ident);
+            } finally {
+                if (!$saved) {
+                    IPS_DeleteMedia($media, true);
+                }
+            }
+            return $saved ? 'IPSView wurde unter dieser Instanz angelegt (Objekt-ID ' . $media . ').'
+                : 'Die IPSView konnte nicht gespeichert werden.';
+        } finally {
+            IPS_SemaphoreLeave($lock);
         }
     }
 

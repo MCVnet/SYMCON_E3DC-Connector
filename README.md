@@ -16,7 +16,7 @@ Dieser Zweig enthält einen ersten lesenden Teststand für IP-Symcon 9.0. Der bi
 
 Der Splitter fragt jedes konfigurierte Ziel zentral ab. Mehrere Messinstanzen teilen sich die Antworten. Die Energieübersicht und Visualisierung sowie die Batterieübersicht nutzen im Farmbetrieb die Werte des Farmcontrollers. Die Übersichten für Zubehör zeigen die Werte je Ziel und Index. Leistungsmesser werden nicht zu einer Summe kombiniert, da Messbereiche sich überschneiden können. Zubehördetails werden standardmäßig alle 300 Sekunden gelesen, wenn eine passende Übersicht oder Einzelinstanz angelegt ist. Bei einem Detailintervall von 0 startet die Abfrage über **Details jetzt auslesen**.
 
-Im neuen Aufbau sind die Live-Messwerte und die Kachel testbar. Tageswerte, automatische Batteriekapazitätsabfrage, native IPSView-Erstellung, Schreibbefehle und Archivmigration in die neuen Messinstanzen gehören noch zum bisherigen Connector und sind im Splitter-Teststand ausgenommen.
+Unter **Energieübersicht und Visualisierung → Visualisierung** kannst du das Farbschema und eigenes CSS für die Energiefluss-Kachel einstellen. **IPSView Energiefluss anlegen** erzeugt nach der ersten erfolgreichen Live-Abfrage ein bearbeitbares Medienobjekt unter der Energieübersicht. Unter **Solarprognose** kann eine vorhandene numerische Symcon-Variable mit der Tagesprognose in kWh gewählt werden. Die Prognose wird bei der Live-Aktualisierung übernommen. Ist die Quelle ungültig, zeigt **Solarprognose verfügbar** den Fehler an. Tageswerte, automatische Batteriekapazitätsabfrage, Schreibbefehle und Archivmigration in die neuen Messinstanzen gehören noch zum bisherigen Connector und sind im Splitter-Teststand ausgenommen.
 
 ### Batteriekapazität der Übersicht
 

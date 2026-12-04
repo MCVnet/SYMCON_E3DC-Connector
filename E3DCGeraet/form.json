@@ -64,25 +64,6 @@
       "maximum": 254
     },
     {
-      "type": "Select",
-      "name": "Theme",
-      "caption": "Farbschema der Energiefluss-Kachel",
-      "options": [
-        {
-          "caption": "Hell",
-          "value": "light"
-        },
-        {
-          "caption": "Dunkel",
-          "value": "dark"
-        },
-        {
-          "caption": "Automatisch",
-          "value": "auto"
-        }
-      ]
-    },
-    {
       "type": "NumberSpinner",
       "name": "BatteryCapacityKWh",
       "caption": "Installierte Batteriekapazität dieses Geräts (0 = aus)",
@@ -90,6 +71,67 @@
       "digits": 2,
       "minimum": 0,
       "visible": false
+    },
+    {
+      "type": "ExpansionPanel",
+      "name": "VisualizationSettings",
+      "caption": "Visualisierung",
+      "expanded": true,
+      "visible": false,
+      "items": [
+        {
+          "type": "Select",
+          "name": "Theme",
+          "caption": "Farbschema der Energiefluss-Kachel",
+          "options": [
+            {
+              "caption": "Hell",
+              "value": "light"
+            },
+            {
+              "caption": "Dunkel",
+              "value": "dark"
+            },
+            {
+              "caption": "Automatisch",
+              "value": "auto"
+            }
+          ]
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "EnergyFlowCss",
+          "caption": "Eigenes CSS für die Energiefluss-Kachel",
+          "multiline": true
+        }
+      ]
+    },
+    {
+      "type": "ExpansionPanel",
+      "name": "ForecastSettings",
+      "caption": "Solarprognose",
+      "expanded": false,
+      "visible": false,
+      "items": [
+        {
+          "type": "Label",
+          "caption": "Eine numerische Symcon-Variable mit der Prognose für heute in kWh auswählen."
+        },
+        {
+          "type": "SelectVariable",
+          "name": "ForecastSource",
+          "caption": "Prognosevariable für heute (kWh)"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Button",
+      "name": "IpsViewAction",
+      "caption": "IPSView Energiefluss anlegen",
+      "visible": false,
+      "onClick": "echo E3DCM_CreateIpsView($id);"
     }
   ]
 }
