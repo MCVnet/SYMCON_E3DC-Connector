@@ -255,6 +255,10 @@
             {
               "caption": "Zweites Farmgerät",
               "value": "peer"
+            },
+            {
+              "caption": "Farm – alle Geräte",
+              "value": "farm"
             }
           ]
         },
@@ -329,7 +333,7 @@
           "type": "Button",
           "caption": "Sperrzeit schreiben",
           "onClick": "try { echo E3DCM_WriteBatteryIdlePeriod($id, $IdleTarget ?? '', $IdleType, $IdleDay, $IdleActive, $IdleStart, $IdleEnd); } catch (Throwable $e) { echo $e->getMessage(); }",
-          "confirm": "Sperrzeit für den ausgewählten Wochentag ändern?"
+          "confirm": "Sperrzeit am gewählten Ziel ändern? Bei „Farm – alle Geräte“ wird sie an beide Farmgeräte geschrieben."
         }
       ],
       "name": "BatteryIdleSettings",

@@ -246,8 +246,12 @@ class E3DCSplitter extends IPSModule
         $target = IPS_GetProperty($device, 'Target');
         $overview = in_array($target, ['all', 'farm'], true);
         $target = $overview ? $requestedTarget : $target;
-        $endpoint = $this->endpoints()[$target] ?? null;
-        if (!in_array($target, ['main', 'peer'], true) || $endpoint === null) {
+        $endpoints = $this->endpoints();
+        $farm = $overview && $target === 'farm';
+        if ($farm && !isset($endpoints['farm'], $endpoints['main'], $endpoints['peer'])) {
+            throw new RuntimeException('Für „Farm – alle Geräte“ müssen Hauptgerät und zweites Farmgerät als Einzelgeräte im Splitter eingerichtet sein.');
+        }
+        if (!$farm && (!in_array($target, ['main', 'peer'], true) || !isset($endpoints[$target]))) {
             throw new RuntimeException('Das gewählte Einzelgerät ist im Splitter nicht eingerichtet.');
         }
         $lock = 'E3DCS.' . $this->InstanceID;
@@ -260,11 +264,24 @@ class E3DCSplitter extends IPSModule
             if (is_array($period) && array_is_list($period) && count($period) === 5
                 && is_int($period[0]) && is_int($period[1]) && is_bool($period[2])
                 && is_string($period[3]) && is_string($period[4])) {
-                $client->writeIdlePeriod(...[...$endpoint, ...$period]);
+                if ($farm) {
+                    $results = [];
+                    foreach (['main' => 'Hauptgerät', 'peer' => 'Zweites Farmgerät'] as $member => $label) {
+                        try {
+                            $client->writeIdlePeriod(...[...$endpoints[$member], ...$period]);
+                            $result = 'bestätigt und zurückgelesen';
+                        } catch (RuntimeException $error) {
+                            $result = 'nicht verifiziert – ' . $error->getMessage();
+                        }
+                        $results[] = $label . ': ' . $result;
+                    }
+                    return implode("\n", $results);
+                }
+                $client->writeIdlePeriod(...[...$endpoints[$target], ...$period]);
                 return 'Sperrzeit vom E3/DC-Gerät bestätigt und zurückgelesen.';
             }
             if (!$overview && is_string($data['setting'] ?? null) && is_int($data['value'] ?? null)) {
-                $client->writeSetting(...[...$endpoint, $data['setting'], $data['value']]);
+                $client->writeSetting(...[...$endpoints[$target], $data['setting'], $data['value']]);
                 return 'RSCP-Befehl vom E3/DC-Gerät bestätigt.';
             }
             throw new RuntimeException('Ungültiger RSCP-Befehl für diese Batterieinstanz.');
