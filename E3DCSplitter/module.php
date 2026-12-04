@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/FarmRscp.php';
 
-class E3DCRscpSplitter extends IPSModule
+class E3DCSplitter extends IPSModule
 {
     public function Create()
     {
