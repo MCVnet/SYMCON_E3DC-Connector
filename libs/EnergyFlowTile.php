@@ -99,8 +99,8 @@ SVG;
         // A closing style tag would terminate the HTML raw-text element.
         $customCss = str_ireplace('</style', '< /style', $customCss);
         return <<<HTML
-<div class="e3dc-flow-wrapper" style="width:100%">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 $height" width="100%" class="e3dc-flow e3dc-flow-$theme" style="display:block;width:100%;height:auto;font-family:system-ui,sans-serif" role="img" aria-label="Energiefluss der Anlage">
+<div class="e3dc-flow-wrapper" style="display:grid;width:100%;height:100%;max-height:100vh;min-width:0;min-height:0;aspect-ratio:640 / $height;overflow:hidden">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 $height" preserveAspectRatio="xMidYMid meet" width="640" height="$height" class="e3dc-flow e3dc-flow-$theme" style="display:block;width:100%;height:100%;min-width:0;min-height:0;font-family:system-ui,sans-serif" role="img" aria-label="Energiefluss der Anlage">
 <style>
 .e3dc-flow {
   --e3dc-bg-start:#172b42; --e3dc-bg-end:#0b1423; --e3dc-card:#142338; --e3dc-border:#304862;
