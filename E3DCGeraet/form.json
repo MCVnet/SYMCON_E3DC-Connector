@@ -123,6 +123,18 @@
           "caption": "Prognosevariable für heute (kWh)"
         }
       ]
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "Zusätzliche Variablen",
+      "expanded": false,
+      "items": [
+        {
+          "type": "CheckBox",
+          "name": "ExposeDeviceDetails",
+          "caption": "Gerätedetails, Phasenwerte und RSCP-Rohdaten"
+        }
+      ]
     }
   ],
   "actions": [

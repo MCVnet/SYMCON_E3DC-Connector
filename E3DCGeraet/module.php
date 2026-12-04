@@ -29,6 +29,7 @@ class E3DCGeraet extends IPSModule
         $this->RegisterPropertyInteger('Index', 0);
         $this->RegisterPropertyString('Theme', 'light');
         $this->RegisterPropertyString('EnergyFlowCss', '');
+        $this->RegisterPropertyBoolean('ExposeDeviceDetails', false);
         $this->RegisterPropertyInteger('ForecastSource', 0);
         $this->RegisterPropertyFloat('BatteryCapacityKWh', 0.0);
     }
@@ -42,6 +43,13 @@ class E3DCGeraet extends IPSModule
         // Preserve previously archived values when the selected measurement set changes.
         $kind = $this->ReadPropertyString('Kind');
         $selected = self::FIELDS[$kind] ?? [];
+        if (!$this->ReadPropertyBoolean('ExposeDeviceDetails')) {
+            unset($selected['PowerL1'], $selected['PowerL2'], $selected['PowerL3']);
+        }
+        $details = @IPS_GetObjectIDByIdent('RscpDeviceDetails', $this->InstanceID);
+        if ($details !== false && IPS_VariableExists($details)) {
+            IPS_SetHidden($details, !$this->ReadPropertyBoolean('ExposeDeviceDetails'));
+        }
         foreach (array_keys(array_merge(['EnergyFlow' => ''], ...array_values(self::FIELDS))) as $ident) {
             $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
             if ($id !== false && IPS_VariableExists($id)) {
@@ -170,11 +178,12 @@ class E3DCGeraet extends IPSModule
         if (isset($power['House'], $power['Grid']) && $power['House'] > 0) {
             $power['Autarky'] = 100 * max(0, $power['House'] - max(0, $power['Grid'])) / $power['House'];
         }
+        $showDetails = $this->ReadPropertyBoolean('ExposeDeviceDetails');
         $updated = 0;
         $position = 10;
         foreach ($fields as $ident => $name) {
             $value = $power[$ident] ?? null;
-            if (is_numeric($value)) {
+            if (($showDetails || !preg_match('/(?:^|_)PowerL[123]$/D', $ident)) && is_numeric($value)) {
                 $this->RegisterVariableFloat($ident, $name, '', $position);
                 if (str_starts_with($ident, 'AccessoryOverview_')) {
                     IPS_SetHidden($this->GetIDForIdent($ident), false);
@@ -183,6 +192,9 @@ class E3DCGeraet extends IPSModule
                 $updated++;
             }
             $position += 10;
+        }
+        if ($showDetails) {
+            $this->publishDeviceDetails($kind, $target, $primary, $snapshot);
         }
         $current = $updated > 0;
         $status = $current ? 'RSCP-Messwerte aktualisiert.' : 'Keine aktuellen Messwerte für diese Auswahl.';
@@ -198,6 +210,43 @@ class E3DCGeraet extends IPSModule
                 $this->ReadPropertyString('Theme'), $this->ReadPropertyString('EnergyFlowCss'));
             if ($this->GetValue('EnergyFlow') !== $html) {
                 $this->SetValue('EnergyFlow', $html);
+            }
+        }
+    }
+
+    /** Publish only RSCP replies for this instance's selected target and device class. */
+    private function publishDeviceDetails(string $kind, string $target, string $primary, array $snapshot): void
+    {
+        if (!array_key_exists('deviceDetails', $snapshot)) {
+            return;
+        }
+        $group = match ($kind) {
+            'overview' => 'EMS',
+            'battery' => 'BAT',
+            'wallbox' => 'WB',
+            default => $kind
+        };
+        $accessory = in_array($group, ['PM', 'WB', 'PVI'], true);
+        $source = $snapshot['deviceDetails'] + ($snapshot['accessories'] ?? []);
+        $details = [];
+        foreach ($source as $key => $record) {
+            [$device, $type, $index] = explode(':', $key);
+            if ($type !== $group || ($target !== 'all' && $device !== $target)
+                || ($target === 'all' && !$accessory && $device !== $primary)
+                || ($target !== 'all' && $kind !== 'wallbox' && (int) $index !== $this->ReadPropertyInteger('Index'))
+                || $record === []) {
+                continue;
+            }
+            $details[$key] = $record;
+        }
+        if ($details !== []) {
+            $this->RegisterVariableString('RscpDeviceDetails', 'Gerätedetails und RSCP-Rohdaten', '', 9000);
+            IPS_SetHidden($this->GetIDForIdent('RscpDeviceDetails'), false);
+            $this->SetValue('RscpDeviceDetails', json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        } else {
+            $id = @IPS_GetObjectIDByIdent('RscpDeviceDetails', $this->InstanceID);
+            if ($id !== false && IPS_VariableExists($id)) {
+                $this->SetValue('RscpDeviceDetails', '');
             }
         }
     }

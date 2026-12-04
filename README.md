@@ -18,6 +18,10 @@ Der Splitter fragt jedes konfigurierte Ziel zentral ab. Mehrere Messinstanzen te
 
 Unter **Energieübersicht und Visualisierung → Visualisierung** kannst du das Farbschema und eigenes CSS für die Energiefluss-Kachel einstellen. **IPSView Energiefluss anlegen** erzeugt nach der ersten erfolgreichen Live-Abfrage ein bearbeitbares Medienobjekt unter der Energieübersicht. Unter **Solarprognose** kann eine vorhandene numerische Symcon-Variable mit der Tagesprognose in kWh gewählt werden. Die Prognose wird bei der Live-Aktualisierung übernommen. Ist die Quelle ungültig, zeigt **Solarprognose verfügbar** den Fehler an. Tageswerte, automatische Batteriekapazitätsabfrage, Schreibbefehle und Archivmigration in die neuen Messinstanzen gehören noch zum bisherigen Connector und sind im Splitter-Teststand ausgenommen.
 
+### Zusätzliche Gerätevariablen
+
+In jeder Geräteinstanz lässt sich unter **Zusätzliche Variablen** die Option **Gerätedetails, Phasenwerte und RSCP-Rohdaten** einschalten. Standardmäßig erscheinen die Grundwerte. Bei aktivierter Option werden verfügbare Phasenwerte einzeln angelegt und die dekodierte RSCP-Antwort als JSON bereitgestellt. Die nächste Detailabfrage übernimmt die Auswahl, **Details jetzt auslesen** startet sie manuell. Beim Abschalten bleiben vorhandene Variablen für Archive erhalten und werden ausgeblendet.
+
 ### Batteriekapazität der Übersicht
 
 Im Konfigurator ist die Hauptzeile **Batterien - Übersicht** die Batterieübersicht der Farm. In den darunter aufgeführten Batterieinstanzen **Hauptgerät** und **Zweites Farmgerät** jeweils die gesamte installierte Kapazität des betreffenden Hauskraftwerks in kWh eingeben. Der Farmcontroller zeigt die Summe, sobald beide Geräte einen eindeutigen positiven Wert haben. Für ein Einzelgerät wird die konfigurierte Kapazität des Hauptgeräts angezeigt.

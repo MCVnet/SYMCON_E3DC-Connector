@@ -32,6 +32,7 @@ class E3DCSplitter extends IPSModule
     {
         parent::ApplyChanges();
         $this->SetBuffer('Details', '{}');
+        $this->SetBuffer('DeviceDetails', '{}');
         $this->SetBuffer('LastDetailRead', '0');
         $this->publish(['samples' => [], 'status' => 'Warte auf RSCP-Messwerte.']);
         $ready = $this->ReadPropertyBoolean('Active') && $this->endpoints() !== []
@@ -116,6 +117,7 @@ class E3DCSplitter extends IPSModule
 
             $interval = $this->ReadPropertyInteger('DetailInterval');
             $accessories = json_decode($this->GetBuffer('Details'), true) ?? [];
+            $deviceDetails = json_decode($this->GetBuffer('DeviceDetails'), true) ?? [];
             if ($manualDetails || ($interval > 0 && time() - (int) $this->GetBuffer('LastDetailRead') >= $interval)) {
                 // Query each configured accessory at most once, even with multiple subscribers.
                 $accessories = [];
@@ -129,11 +131,20 @@ class E3DCSplitter extends IPSModule
                         $this->SendDebug('RSCP Zubehör ' . $key, $error->getMessage(), 0);
                     }
                 }
+                $deviceDetails = [];
+                foreach ($this->extendedDetailRequests($endpoints) as $key => [$target, $group, $index]) {
+                    try {
+                        $deviceDetails[$key] = $client->readDetails(...[...$endpoints[$target], $group, $index]);
+                    } catch (RuntimeException $error) {
+                        $this->SendDebug('RSCP Gerätedetails ' . $key, $error->getMessage(), 0);
+                    }
+                }
+                $this->SetBuffer('DeviceDetails', json_encode($deviceDetails, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
                 $this->SetBuffer('Details', json_encode($accessories, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
                 $this->SetBuffer('LastDetailRead', (string) time());
             }
             $this->publish(['primary' => isset($endpoints['farm']) ? 'farm' : 'main',
-                'samples' => $samples, 'accessories' => $accessories,
+                'samples' => $samples, 'accessories' => $accessories, 'deviceDetails' => $deviceDetails,
                 'status' => $samples === [] ? 'Keine RSCP-Livewerte empfangen.' : 'Live-Abfrage abgeschlossen.']);
         } finally {
             IPS_SemaphoreLeave($lock);
@@ -168,6 +179,51 @@ class E3DCSplitter extends IPSModule
             }
         }
         ksort($requests);
+        return $requests;
+    }
+
+    /** Query additional groups only while at least one connected device requests them. */
+    private function extendedDetailRequests(array $endpoints): array
+    {
+        $requests = [];
+        $primary = isset($endpoints['farm']) ? 'farm' : 'main';
+        $inventory = $this->inventory();
+        foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
+            if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID || !IPS_GetProperty($id, 'ExposeDeviceDetails')) {
+                continue;
+            }
+            $kind = IPS_GetProperty($id, 'Kind');
+            $target = IPS_GetProperty($id, 'Target');
+            if ($kind === 'overview' || $kind === 'battery') {
+                $device = $target === 'all' ? $primary : $target;
+                $group = $kind === 'overview' ? 'EMS' : 'BAT';
+                if (isset($endpoints[$device])) {
+                    $requests[$device . ':' . $group . ':0'] = [$device, $group, 0];
+                }
+                continue;
+            }
+            if ($kind === 'PVI' && $target !== 'all' && isset($endpoints[$target])) {
+                $index = IPS_GetProperty($id, 'Index');
+                if ($index >= 0 && $index <= 254) {
+                    $requests[$target . ':PVI:' . $index] = [$target, 'PVI', $index];
+                }
+                continue;
+            }
+            if (($kind !== 'PVI' || $target !== 'all') && ($kind !== 'wallbox' || $target === 'all')) {
+                continue;
+            }
+            $group = $kind === 'wallbox' ? 'WB' : 'PVI';
+            foreach ($inventory as $device => $entries) {
+                if (!isset($endpoints[$device]) || ($target !== 'all' && $device !== $target)) {
+                    continue;
+                }
+                foreach ($entries as [$detected, $index]) {
+                    if ($detected === $group) {
+                        $requests[$device . ':' . $group . ':' . $index] = [$device, $group, $index];
+                    }
+                }
+            }
+        }
         return $requests;
     }
 
