@@ -36,7 +36,8 @@ class E3DCSplitter extends IPSModule
         $this->SetBuffer('DeviceDetails', '{}');
         $this->SetBuffer('LastDetailRead', '0');
         $this->SetBuffer('DetailRequestSignature', '');
-        $this->publish(['samples' => [], 'status' => 'Warte auf RSCP-Messwerte.']);
+        // Children may still be initializing during a module reload.
+        $this->SetBuffer('Snapshot', '{}');
         $ready = $this->ReadPropertyBoolean('Active') && $this->endpoints() !== []
             && $this->rscpCredentials() !== null;
         $this->SetTimerInterval('Poll', $ready ? max(5, $this->ReadPropertyInteger('Interval')) * 1000 : 0);
@@ -79,7 +80,7 @@ class E3DCSplitter extends IPSModule
         return json_encode([
             'targets' => array_keys($this->endpoints()),
             'inventory' => $this->inventory(),
-            'snapshot' => $this->withBatteryCapacities(json_decode($this->GetBuffer('Snapshot'), true) ?? [])
+            'snapshot' => json_decode($this->GetBuffer('Snapshot'), true) ?? []
         ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
@@ -154,10 +155,9 @@ class E3DCSplitter extends IPSModule
                 $this->SetBuffer('LastDetailRead', (string) time());
                 $this->SetBuffer('DetailRequestSignature', $signature);
             }
-            $this->publish(['primary' => isset($endpoints['farm']) ? 'farm' : 'main',
-                'samples' => $samples, 'accessories' => $accessories, 'deviceDetails' => $deviceDetails,
+            $this->publish(['samples' => $samples, 'accessories' => $accessories, 'deviceDetails' => $deviceDetails,
                 'visualizationMeters' => $this->visualizationMeterKeys($this->inventory()),
-                'status' => $samples === [] ? 'Keine RSCP-Livewerte empfangen.' : 'Live-Abfrage abgeschlossen.']);
+                'status' => $samples === [] ? 'Keine RSCP-Livewerte empfangen.' : 'Live-Abfrage abgeschlossen.'], $endpoints);
         } finally {
             IPS_SemaphoreLeave($lock);
         }
@@ -875,9 +875,8 @@ class E3DCSplitter extends IPSModule
     }
 
     /** Read capacity settings once per snapshot from battery instances on this splitter. */
-    private function withBatteryCapacities(array $snapshot): array
+    private function withBatteryCapacities(array $snapshot, array $endpoints): array
     {
-        $endpoints = $this->endpoints();
         $values = [];
         foreach (IPS_GetInstanceListByModuleID('{AE0FEFD9-A828-4D86-AB88-A87A28AA6CAE}') as $id) {
             if (IPS_GetInstance($id)['ConnectionID'] !== $this->InstanceID || IPS_GetProperty($id, 'Kind') !== 'battery') {
@@ -901,9 +900,9 @@ class E3DCSplitter extends IPSModule
         return $snapshot;
     }
 
-    private function publish(array $snapshot): void
+    private function publish(array $snapshot, array $endpoints): void
     {
-        $snapshot = $this->withBatteryCapacities($snapshot);
+        $snapshot = $this->withBatteryCapacities($snapshot, $endpoints);
         $this->SetBuffer('Snapshot', json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
         $this->SendDataToChildren(json_encode(['DataID' => '{1FE755F3-0303-4986-A350-855E2C2B7712}', 'Snapshot' => $snapshot],
             JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
