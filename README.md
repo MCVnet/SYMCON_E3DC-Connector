@@ -3,6 +3,14 @@
 Der E3/DC Connector bindet ein einzelnes Hauskraftwerk oder eine E3/DC-Farm mit bis zu zwei konfigurierten Hauskraftwerken an IP-Symcon an. Live-Daten, Zubehör, Tageswerte und unterstützte Steuerbefehle laufen über **lokales RSCP**. Der Connector enthält eine animierte Energiefluss-Kachel und kann eine bearbeitbare Ansicht aus nativen IPSView-Elementen erstellen.
 
 
+## Beispielansichten
+
+Die folgenden Abbildungen zeigen den Konfigurator und die Sperrzeitenverwaltung mit fiktiven Daten.
+
+![Konfigurator mit fünf Geräteübersichten](docs/konfigurator-demo.png)
+
+![Lade- und Entladesperrzeiten mit zwei fiktiven Zeitfenstern](docs/sperrzeiten-demo.png)
+
 ## Einrichtung ab Version 1.1
 
 Der Konfigurator, der RSCP-Splitter und die Geräteinstanzen bilden den empfohlenen Einstieg. Die bisherige **E3/DC Connector**-Instanz bleibt für bestehende Installationen verfügbar.
