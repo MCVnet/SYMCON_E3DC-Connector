@@ -395,6 +395,9 @@ class E3DCSplitter extends IPSModule
             'main', 'peer' => [$target],
             default => throw new RuntimeException('Bitte ein Zielgerät wählen.')
         };
+        if (IPS_GetInstance($this->InstanceID)['InstanceStatus'] !== IS_ACTIVE) {
+            throw new RuntimeException('Der RSCP-Splitter ist nicht aktiv.');
+        }
         $endpoints = $this->endpoints();
         $lock = 'E3DCS.' . $this->InstanceID;
         if (!IPS_SemaphoreEnter($lock, 1000)) {
@@ -402,16 +405,15 @@ class E3DCSplitter extends IPSModule
         }
         try {
             $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
-            $result = [];
+            $result = ['periods' => [], 'errors' => []];
             foreach ($members as $member) {
-                if (!isset($endpoints[$member])) {
-                    throw new RuntimeException('Das gewählte Einzelgerät ist im Splitter nicht eingerichtet.');
-                }
                 try {
-                    $result[$member] = $client->readNamedIdlePeriods(...$endpoints[$member]);
+                    if (!isset($endpoints[$member])) {
+                        throw new RuntimeException('Das gewählte Einzelgerät ist im Splitter nicht eingerichtet.');
+                    }
+                    $result['periods'][$member] = $client->readNamedIdlePeriods(...$endpoints[$member]);
                 } catch (RuntimeException $error) {
-                    $label = $member === 'main' ? 'Hauptgerät' : 'Zweites Farmgerät';
-                    throw new RuntimeException($label . ' – ' . $error->getMessage(), 0, $error);
+                    $result['errors'][$member] = $error->getMessage();
                 }
             }
             return json_encode($result, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -526,20 +528,36 @@ class E3DCSplitter extends IPSModule
         }
     }
 
-    private function scanAccessoryInventory(\E3DCConnector\FarmRscp $client, array $endpoints): void
+    private function scanAccessoryInventory(\E3DCConnector\FarmRscp $client, array $endpoints): array
     {
+        $topology = array_map(static fn (array $endpoint): array => array_slice($endpoint, 0, 2), $endpoints);
+        $stored = json_decode($this->ReadAttributeString('Inventory'), true) ?? [];
         $inventory = [];
+        $warnings = [];
         foreach ($endpoints as $target => $endpoint) {
             $result = $client->readAccessoryInventory(...$endpoint);
-            $inventory[$target] = array_values(array_filter($result['entries'],
-                static fn (array $row): bool => in_array($row[0] ?? '', ['PM', 'WB', 'PVI'], true)));
+            $previous = ($stored['topology'][$target] ?? null) === $topology[$target]
+                ? ($stored['devices'][$target] ?? []) : [];
+            // Replace successful groups, including valid empty responses. Keep failed groups for this endpoint only.
+            $known = [];
+            foreach ($previous as $row) {
+                if (!in_array($row[0], $result['completedGroups'], true)) {
+                    $known[$row[0] . ':' . $row[1]] = $row;
+                }
+            }
+            foreach ($result['entries'] as $row) {
+                $known[$row[0] . ':' . $row[1]] = $row;
+            }
+            $inventory[$target] = array_values($known);
             if ($result['warning'] !== '') {
+                $warnings[] = $target . ' – ' . $result['warning'];
                 $this->SendDebug('Zubehörsuche ' . $target, $result['warning'], 0);
             }
         }
         $this->WriteAttributeString('Inventory', json_encode([
-            'topology' => $this->inventoryTopology(), 'devices' => $inventory, 'scannedAt' => time()
+            'topology' => $topology, 'devices' => $inventory, 'scannedAt' => time()
         ], JSON_THROW_ON_ERROR));
+        return $warnings;
     }
 
     /** Refresh the inventory on explicit request from the configurator. */
@@ -554,9 +572,10 @@ class E3DCSplitter extends IPSModule
         }
         try {
             $client = new \E3DCConnector\FarmRscp($this->ReadPropertyString('Key'));
-            $this->scanAccessoryInventory($client, $this->endpoints());
+            $warnings = $this->scanAccessoryInventory($client, $this->endpoints());
             $this->SetBuffer('LastDetailRead', '0');
-            return 'Gerätesuche abgeschlossen.';
+            return $warnings === [] ? 'Gerätesuche abgeschlossen.'
+                : "Gerätesuche teilweise fehlgeschlagen. Letzte bekannte Einträge bleiben sichtbar.\n" . implode("\n", $warnings);
         } finally {
             IPS_SemaphoreLeave($lock);
         }
@@ -865,7 +884,7 @@ class E3DCSplitter extends IPSModule
                 continue;
             }
             $target = IPS_GetProperty($id, 'Target');
-            if (in_array($target, ['main', 'peer'], true)) {
+            if ($target === 'main' || ($target === 'peer' && isset($endpoints['peer']))) {
                 $capacity = (float) IPS_GetProperty($id, 'BatteryCapacityKWh');
                 if (is_finite($capacity) && $capacity > 0) {
                     $values[$target][(string) $capacity] = $capacity;

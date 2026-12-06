@@ -25,7 +25,7 @@ Schreibbefehle sind standardmäßig aus. In der jeweiligen Batterieinstanz zuers
 1. Unter **Lade- und Entladesperrzeiten** das Ziel wählen und **Sperrzeiten vom Gerät lesen** anklicken. Die Batterieübersicht zeigt bei **Farm – alle Geräte** die Einträge beider konfigurierten Einzelgeräte.
 2. Eine eindeutige Beschreibung eingeben, **Laden** oder **Entladen** wählen und die Wochentage, das Zeitfenster und den Status einstellen. Mit unterschiedlichen Beschreibungen sind mehrere Zeitfenster am selben Tag möglich.
 3. **Sperrzeit speichern** anklicken. Eine vorhandene Beschreibung wird auf dem ausgewählten Gerät aktualisiert. Andere Einträge bleiben erhalten. Der Connector liest die Liste nach dem Schreiben erneut vom Gerät und meldet das Ergebnis pro Ziel.
-4. Zum Entfernen unter **Vorhandene Sperrzeit zum Löschen auswählen** den Eintrag und das angezeigte Gerät prüfen und **Sperrzeit löschen** bestätigen. In der Farmübersicht wird jeder Geräteeintrag einzeln gelöscht.
+4. Zum Entfernen unter **Vorhandene Sperrzeit zum Löschen auswählen** den Eintrag und das angezeigte Gerät prüfen und **Sperrzeit löschen** bestätigen. In der Farmübersicht wird jeder Geräteeintrag einzeln gelöscht. Wenn ein Gerät nicht antwortet, bleiben die Einträge des erreichbaren Geräts sichtbar. Gemeinsames Schreiben ist dann gesperrt.
 
 Die Funktion benötigt RSCP V2 und passende Schreibrechte. Der Status **Sperrzeit aktiv** gilt für den einzelnen Eintrag. Der globale Geräteschalter für die Anwendung aller Sperrzeiten wird durch das Speichern eines Eintrags nicht geändert. Ob das E3/DC-Webportal lokal geschriebene Einträge in seiner Farmansicht anzeigt, ist für diesen Stand noch nicht verifiziert.
 
@@ -46,7 +46,7 @@ Im Konfigurator ist die Hauptzeile **Batterien - Übersicht** die Batterieübers
 
 ## Bestehende Installationen mit der bisherigen Connector-Instanz
 
-Die folgenden Abschnitte beschreiben die bisherige Instanz **E3/DC Connector** und ihre Skripte. Wer auf die Geräteinstanzen umstellt, kann die vorhandene Instanz für ihre Archive behalten und die regelmäßige Abfrage dort deaktivieren, sobald der Splitter läuft. Für benannte Sperrzeiten mit mehreren Zeitfenstern die RSCP-V2-Funktion der neuen Batterieinstanzen verwenden. Ältere V1-Schreibbefehle können zusätzliche V2-Zeitfenster verändern.
+Die folgenden Abschnitte beschreiben die bisherige Instanz **E3/DC Connector** und ihre Skripte. Wer auf die Geräteinstanzen umstellt, kann die vorhandene Instanz für ihre Archive behalten und die regelmäßige Abfrage dort deaktivieren, sobald der Splitter läuft. Für benannte Sperrzeiten mit mehreren Zeitfenstern die RSCP-V2-Funktion der neuen Batterieinstanzen verwenden. Version 1.2 blockiert ältere V1-Schreibbefehle, wenn V2-Sperrzeiten vorhanden sind oder ihr Bestand nicht sicher gelesen werden kann. Geräte, die V2 ausdrücklich als nicht unterstützt melden, können V1 weiter nutzen.
 
 1. In der Symcon-**Modulverwaltung** das Repository `https://github.com/MCVnet/SYMCON_E3DC-Connector` hinzufügen. Der Entwicklungszweig ist `main`.
 2. Im Objektbaum eine Instanz **E3/DC Connector** erstellen und **Instanz aktiv** einschalten.

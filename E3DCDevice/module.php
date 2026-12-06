@@ -173,7 +173,7 @@ class E3DCDevice extends IPSModule
             $reply = E3DCS_GetNamedBatteryIdlePeriods($splitter, $this->InstanceID, $target);
             $records = json_decode($reply, true, 512, JSON_THROW_ON_ERROR);
             $rows = [];
-            foreach ($records as $member => $entries) {
+            foreach ($records['periods'] as $member => $entries) {
                 foreach ($entries as $entry) {
                     $days = [];
                     foreach (['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as $day => $label) {
@@ -199,10 +199,14 @@ class E3DCDevice extends IPSModule
             $this->UpdateFormField('NamedIdleDeleteSelection', 'options', json_encode($deleteOptions, JSON_THROW_ON_ERROR));
             $this->UpdateFormField('NamedIdleDelete', 'enabled', $rows !== [] && $this->ReadPropertyBoolean('AllowBatteryWrites'));
             $this->UpdateFormField('NamedIdleList', 'values', json_encode($rows, JSON_THROW_ON_ERROR));
-            $this->UpdateFormField('NamedIdleStatus', 'caption', $rows === []
-                ? 'Das Gerät meldet keine RSCP-V2-Sperrzeiten.'
-                : 'Sperrzeiten vom Gerät gelesen.');
-            $this->UpdateFormField('NamedIdleWrite', 'enabled', $this->ReadPropertyBoolean('AllowBatteryWrites'));
+            $status = [];
+            foreach ($records['errors'] as $member => $message) {
+                $status[] = ($member === 'main' ? 'Hauptgerät' : 'Zweites Farmgerät') . ' – ' . $message;
+            }
+            $this->UpdateFormField('NamedIdleStatus', 'caption', $status !== [] ? implode(' | ', $status)
+                : ($rows === [] ? 'Das Gerät meldet keine RSCP-V2-Sperrzeiten.' : 'Sperrzeiten vom Gerät gelesen.'));
+            $this->UpdateFormField('NamedIdleWrite', 'enabled',
+                $status === [] && $this->ReadPropertyBoolean('AllowBatteryWrites'));
         } catch (RuntimeException $error) {
             $this->UpdateFormField('NamedIdleStatus', 'caption', $error->getMessage());
         }

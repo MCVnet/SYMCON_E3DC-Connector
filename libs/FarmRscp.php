@@ -298,27 +298,32 @@ final class FarmRscp
     {
         $entries = [];
         $warnings = [];
+        $completedGroups = [];
         foreach (['PM', 'PVI', 'WB'] as $group) {
             $session = new self($this->key);
+            $groupEntries = [];
             try {
                 $socket = $session->openSession($host, $port, $user, $password);
                 try {
-                    $session->scanAccessoryGroup($socket, $group, $entries);
+                    $session->scanAccessoryGroup($socket, $group, $groupEntries);
+                    $completedGroups[] = $group;
                 } finally {
                     fclose($socket);
                 }
             } catch (RuntimeException $error) {
-                $warnings[$error->getMessage()] = true;
+                $warnings[$group . ': ' . $error->getMessage()] = true;
             }
+            $entries = array_merge($entries, $groupEntries);
         }
-        return ['entries' => $entries, 'warning' => implode(' ', array_keys($warnings))];
+        return ['entries' => $entries, 'completedGroups' => $completedGroups, 'warning' => implode(' ', array_keys($warnings))];
     }
 
     private function scanAccessoryGroup($socket, string $group, array &$entries): void
     {
         if ($group === 'WB') {
             $response = $this->exchange($socket, self::element(0x0E04101C, 0, ''))[0x0E84101C] ?? null;
-            if (($response[0] ?? null) !== self::CONTAINER) {
+            $this->checkAccessoryReply($response);
+            if ($response[0] !== self::CONTAINER) {
                 return;
             }
             $seen = [];
@@ -339,11 +344,24 @@ final class FarmRscp
             $query = self::element($request + 1, 5, pack('v', $index)) . self::element($metric, 0, '');
             $reply = $this->exchange($socket, self::element($request, self::CONTAINER, $query));
             $container = $reply[$request + 0x00800000] ?? null;
-            $field = ($container[0] ?? null) === self::CONTAINER ? ($container[1][$metric + 0x00800000] ?? null) : null;
+            $this->checkAccessoryReply($container);
+            $field = $container[0] === self::CONTAINER ? ($container[1][$metric + 0x00800000] ?? null) : $container;
+            $this->checkAccessoryReply($field);
             $type = $field !== null ? self::decodeEnergy($field) : null;
             if (is_int($type) && $type > 0 && ($group !== 'PM' || $type !== 6)) {
                 $entries[] = [$group, $index, $type];
             }
+        }
+    }
+
+    private function checkAccessoryReply(?array $reply): void
+    {
+        if ($reply === null) {
+            throw new RuntimeException('RSCP-Zubehörantwort fehlt.');
+        }
+        // Unsupported queries and absent indices are valid discovery results.
+        if ($reply[0] === self::ERROR && !in_array($reply[1], [pack('V', 1), pack('V', 5), pack('V', 6), pack('V', 7)], true)) {
+            throw new RuntimeException('RSCP-Zubehörabfrage wurde vom Gerät abgewiesen.');
         }
     }
 
@@ -527,9 +545,12 @@ final class FarmRscp
         }
     }
 
-    private function namedIdlePeriods($socket): array
+    private function namedIdlePeriods($socket, bool $allowUnsupported = false): array
     {
         $response = $this->exchange($socket, self::element(0x01000033, 0, ''))[0x01800033] ?? null;
+        if ($allowUnsupported && in_array($response, [[self::ERROR, pack('V', 1)], [self::ERROR, pack('V', 7)]], true)) {
+            return [];
+        }
         if (($response[0] ?? null) !== self::CONTAINER) {
             throw new RuntimeException('RSCP-V2-Sperrzeiten konnten vom Gerät nicht gelesen werden.');
         }
@@ -607,6 +628,10 @@ final class FarmRscp
         $request = self::element(0x01000081, self::CONTAINER, self::element(0x01000082, self::CONTAINER, $period));
         $socket = $this->openSession($host, $port, $user, $password);
         try {
+            // V1 writes can collapse existing V2 rules to one time window per day.
+            if ($this->namedIdlePeriods($socket, true) !== []) {
+                throw new RuntimeException('Auf dem Gerät existieren RSCP-V2-Sperrzeiten. Änderungen in der Batterieinstanz über RSCP V2 vornehmen.');
+            }
             $response = $this->exchange($socket, $request)[0x01800081] ?? null;
             if ($response === null || $response[0] === self::ERROR) {
                 throw new RuntimeException('Das E3/DC-Gerät hat die Sperrzeit nicht bestätigt.');
