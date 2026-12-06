@@ -469,12 +469,6 @@
           "type": "Button",
           "caption": "Batterieindizes prüfen",
           "onClick": "echo E3DCF_CheckBatteryIndices($id);"
-        },
-        {
-          "type": "Button",
-          "caption": "📘 Dokumentation auf GitHub",
-          "link": true,
-          "onClick": "echo 'https://github.com/MCVnet/SYMCON_E3DC-Connector';"
         }
       ]
     },
@@ -647,8 +641,20 @@
       ]
     },
     {
-      "type": "Label",
-      "caption": "Autor des Moduls – Matthias Vogel"
+      "type": "RowLayout",
+      "items": [
+        {
+          "type": "Label",
+          "caption": "Autor des Moduls – Matthias Vogel",
+          "bold": true
+        },
+        {
+          "type": "Button",
+          "caption": "📘 Dokumentation auf GitHub",
+          "link": true,
+          "onClick": "echo 'https://github.com/MCVnet/SYMCON_E3DC-Connector#readme';"
+        }
+      ]
     }
   ],
   "status": [

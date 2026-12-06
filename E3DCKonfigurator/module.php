@@ -31,7 +31,12 @@ class E3DCKonfigurator extends IPSModule
         return json_encode(['actions' => [
             ['type' => 'Button', 'caption' => 'Nach Geräten suchen', 'onClick' => 'echo E3DCC_SearchDevices($id);'],
             ['type' => 'Configurator', 'name' => 'Devices', 'caption' => 'Übersichten und Einzelgeräte', 'rowCount' => 28,
-                'columns' => [['caption' => 'Gerät', 'name' => 'name', 'width' => 'auto']], 'values' => $this->deviceRows()]
+                'columns' => [['caption' => 'Gerät', 'name' => 'name', 'width' => 'auto']], 'values' => $this->deviceRows()],
+            ['type' => 'RowLayout', 'items' => [
+                ['type' => 'Label', 'caption' => 'Autor des Moduls – Matthias Vogel', 'bold' => true],
+                ['type' => 'Button', 'caption' => '📘 Dokumentation auf GitHub', 'link' => true,
+                    'onClick' => "echo 'https://github.com/MCVnet/SYMCON_E3DC-Connector#readme';"]
+            ]]
         ]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 

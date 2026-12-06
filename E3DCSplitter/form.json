@@ -180,18 +180,24 @@
           "type": "Button",
           "caption": "Details jetzt auslesen",
           "onClick": "E3DCS_RefreshDetails($id);"
-        },
-        {
-          "type": "Button",
-          "caption": "Dokumentation auf GitHub",
-          "link": true,
-          "onClick": "echo 'https://github.com/MCVnet/SYMCON_E3DC-Connector/tree/test/rscp-splitter#testversion-mit-rscp-splitter';"
         }
       ]
     },
     {
-      "type": "Label",
-      "caption": "Autor des Moduls – Matthias Vogel"
+      "type": "RowLayout",
+      "items": [
+        {
+          "type": "Label",
+          "caption": "Autor des Moduls – Matthias Vogel",
+          "bold": true
+        },
+        {
+          "type": "Button",
+          "caption": "📘 Dokumentation auf GitHub",
+          "link": true,
+          "onClick": "echo 'https://github.com/MCVnet/SYMCON_E3DC-Connector#readme';"
+        }
+      ]
     }
   ]
 }
