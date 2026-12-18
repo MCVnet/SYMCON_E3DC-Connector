@@ -152,6 +152,12 @@ Unter **Visualisierung → IPSView → IPSView Energiefluss anlegen** lässt sic
 
 In der Instanz sind unter **RSCP-Ladeeinstellungen** unter anderem Lade- und Entladelimits, Entladeschwelle, Stromsparmodus, wetterbasiertes Laden und Wallbox-Priorisierung verfügbar. Die Unterstützung ist geräteabhängig. Die manuelle Ladung kann Netzbezug auslösen. Ein Notstromtest kann die Stromversorgung unterbrechen. Die direkte Wallbox-Ladefreigabe und der direkte Wechsel des Wallbox-Lademodus sind über den Connector derzeit nicht verfügbar.
 
+## Beta-Funktionen
+
+- `E3DCF_SetTimedBatteryPower($id, $secondDevice, $watts, $seconds, $allowGridCharging)` erneuert die Sollleistung im Abstand von etwa fünf Sekunden. Nach 1 bis 3600 Sekunden fordert der Connector Automatik an. Bei einer Verbindungsstörung endet die Wiederholung. Das Gerät fällt gemäß RSCP-Protokoll nach seinem eigenen Zeitlimit in den Normalbetrieb zurück. `E3DCF_StopBatteryControl` beendet die Vorgabe vorzeitig.
+- Positive Sollleistung verwendet RSCP-Modus 3. AC- und Hybridanlagen können dabei Netzstrom beziehen. Deshalb verlangt die zeitgesteuerte Funktion bei positiven Werten eine ausdrückliche Freigabe über `$allowGridCharging`. Die bisherige Funktion `E3DCF_SetBatteryPower` sendet weiterhin einen einzelnen Befehl und kann ebenfalls Netzbezug auslösen.
+- Wallbox-Einzelinstanzen können eine vom Gerät gemeldete **Fahrzeug-ID der Wallbox-Sitzung** anzeigen, wenn die RSCP-Antwort eine offene Sitzung ausweist. Bei aktivierten Gerätedetails enthält die RSCP-Detailvariable auch die vom Gerät gelieferten Sitzungswerte, etwa Ladeenergie und Solar-Ladeenergie. Die Fahrzeug-ID ist geräteabhängig und entspricht nicht zwingend einer VIN oder einem Modellnamen.
+
 ## Fehlerdiagnose
 
 | Symptom | Prüfen |

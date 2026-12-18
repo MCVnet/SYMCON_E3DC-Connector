@@ -203,6 +203,23 @@ final class FarmRscp
                     . self::indexedRequests($data[1], 0x02800101, 64, 3, [0x02000100]);
             }
             $described = self::describe($reply);
+            if ($group === 'WB') {
+                try {
+                    $sessionReply = $this->exchange($socket, self::element($request, self::CONTAINER,
+                        $prefix . self::element(0x0E00002C, 0, '')));
+                    $session = $sessionReply[0x0E840000][1][0x0E80002C] ?? null;
+                    if (($session[0] ?? null) === self::CONTAINER) {
+                        // Never forward authentication data or signed receipts from the session.
+                        $publicTags = [0x0E741025, 0x0E741026, 0x0E741027, 0x0E741028, 0x0E74102A,
+                            0x0E74102B, 0x0E74102F];
+                        $fields = self::describe(array_intersect_key($session[1], array_fill_keys($publicTags, true)));
+                        $described['Wallbox-Sitzung'] = $fields;
+                    }
+                } catch (RuntimeException $error) {
+                    $described['Status Sitzungsabfrage'] = $error->getMessage();
+                }
+            }
+
             if ($more !== '') {
                 try {
                     $extra = $this->exchange($socket, self::element($request, self::CONTAINER, $prefix . $more));

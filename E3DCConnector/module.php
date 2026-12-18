@@ -104,6 +104,7 @@ class E3DCConnector extends IPSModule
         $this->RegisterTimer('PollTimer', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCF_Poll($_IPS["TARGET"]); }');
         $this->RegisterTimer('RscpDetailsTimer', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCF_PollRscpDetails($_IPS["TARGET"]); }');
         $this->RegisterTimer('InitialPollTimer', 0, 'if (IPS_InstanceExists($_IPS["TARGET"])) { E3DCF_RunInitialPoll($_IPS["TARGET"]); }');
+        $this->RegisterTimer('BatteryPowerTimer', 0, 'E3DCF_RefreshTimedBatteryPower($_IPS["TARGET"]);');
     }
 
     // Migrate only known legacy module branches. Moving existing objects preserves IDs
@@ -2047,18 +2048,93 @@ PHP;
         throw new RuntimeException('Der bisherige Wallbox-Befehl war eine Modbus-Funktion. RSCP-Wallbox-Ladefreigabe ist noch nicht freigegeben.');
     }
 
-    /** Write a battery setpoint in watts. Positive charges, negative discharges, zero requests idle. */
+    /** Send a single setpoint. Existing scripts retain their original behavior. */
     public function SetBatteryPower(bool $secondDevice, int $watts): void
     {
-        [$client, $host, $port, $user, $password] = $this->rscpControlTarget($secondDevice);
-        $client->writeBatteryPower($host, $port, $user, $password, $watts);
+        $this->updateBatteryPower($secondDevice, $watts, 0, false);
     }
 
-    /** Return the selected device to the RSCP automatic mode. */
+    /** Renew a setpoint until the requested duration has elapsed. */
+    public function SetTimedBatteryPower(bool $secondDevice, int $watts, int $seconds, bool $allowGridCharging): void
+    {
+        if ($seconds < 1 || $seconds > 3600) {
+            throw new RuntimeException('Die Dauer muss zwischen 1 und 3600 Sekunden liegen.');
+        }
+        if ($watts > 0 && !$allowGridCharging) {
+            throw new RuntimeException('Positive Sollleistung kann Netzladen auslösen. Netzladen ausdrücklich freigeben.');
+        }
+        $this->updateBatteryPower($secondDevice, $watts, $seconds, false);
+    }
+
     public function StopBatteryControl(bool $secondDevice): void
     {
-        [$client, $host, $port, $user, $password] = $this->rscpControlTarget($secondDevice);
-        $client->writeBatteryPower($host, $port, $user, $password, 0, true);
+        $this->updateBatteryPower($secondDevice, 0, 0, true);
+    }
+
+    private function updateBatteryPower(bool $secondDevice, int $watts, int $seconds, bool $automatic): void
+    {
+        $lock = 'E3DCF.BatteryPower.' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 1000)) {
+            throw new RuntimeException('Die Batterie-Sollleistung wird gerade aktualisiert.');
+        }
+        try {
+            [$client, $host, $port, $user, $password] = $this->rscpControlTarget($secondDevice);
+            $commands = json_decode($this->GetBuffer('TimedBatteryPower'), true) ?? [];
+            $target = (int) $secondDevice;
+            unset($commands[$target]);
+            $this->storeTimedBatteryCommands($commands);
+            $until = microtime(true) + $seconds;
+            $client->writeBatteryPower($host, $port, $user, $password, $watts, $automatic);
+            if ($seconds > 0) {
+                $commands[$target] = ['host' => $host, 'port' => $port, 'watts' => $watts,
+                    'until' => $until, 'next' => microtime(true) + 4];
+                $this->storeTimedBatteryCommands($commands);
+            }
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    private function storeTimedBatteryCommands(array $commands): void
+    {
+        $this->SetBuffer('TimedBatteryPower', json_encode($commands, JSON_THROW_ON_ERROR));
+        $this->SetTimerInterval('BatteryPowerTimer', $commands === [] ? 0 : 1000);
+    }
+
+    public function RefreshTimedBatteryPower(): void
+    {
+        $lock = 'E3DCF.BatteryPower.' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 0)) {
+            return;
+        }
+        try {
+            $commands = json_decode($this->GetBuffer('TimedBatteryPower'), true) ?? [];
+            foreach ($commands as $target => $command) {
+                $now = microtime(true);
+                $expired = $now >= $command['until'];
+                if (!$expired && $now < $command['next']) {
+                    continue;
+                }
+                try {
+                    [$client, $host, $port, $user, $password] = $this->rscpControlTarget((bool) $target);
+                    if ($host !== $command['host'] || $port !== $command['port']) {
+                        throw new RuntimeException('RSCP-Ziel wurde geändert.');
+                    }
+                    $client->writeBatteryPower($host, $port, $user, $password, $expired ? 0 : $command['watts'], $expired);
+                    if ($expired) {
+                        unset($commands[$target]);
+                    } else {
+                        $commands[$target]['next'] = $now + 4;
+                    }
+                } catch (RuntimeException $error) {
+                    unset($commands[$target]);
+                    $this->SendDebug('Batterie-Sollleistung beendet', $error->getMessage(), 0);
+                }
+            }
+            $this->storeTimedBatteryCommands($commands);
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
     }
 
     public function PollRscpSolar(): void

@@ -46,6 +46,10 @@ class E3DCDevice extends IPSModule
         // Preserve previously archived values when the selected measurement set changes.
         $kind = $this->ReadPropertyString('Kind');
         $selected = self::FIELDS[$kind] ?? [];
+        $vehicle = @IPS_GetObjectIDByIdent('ChargingVehicleId', $this->InstanceID);
+        if ($vehicle !== false && IPS_VariableExists($vehicle)) {
+            IPS_SetHidden($vehicle, $kind !== 'WB');
+        }
         if (!$this->ReadPropertyBoolean('ExposeDeviceDetails')) {
             unset($selected['PowerL1'], $selected['PowerL2'], $selected['PowerL3']);
         }
@@ -308,6 +312,20 @@ class E3DCDevice extends IPSModule
                 $updated++;
             }
             $position += 10;
+        }
+        if ($kind === 'WB') {
+            $session = $response['Wallbox-Sitzung'] ?? [];
+            $id = $session['WB_SESSION_VEHICLE_ID'] ?? null;
+            // Publish an ID only when the device explicitly reports an open session.
+            $vehicle = ($session['WB_SESSION_END_TIME'] ?? null) === 0
+                && is_int($session['WB_SESSION_START_TIME'] ?? null) && $session['WB_SESSION_START_TIME'] > 0
+                && (is_string($id) || is_int($id)) && trim((string) $id) !== '0'
+                ? trim((string) $id) : '';
+            $variable = @IPS_GetObjectIDByIdent('ChargingVehicleId', $this->InstanceID);
+            if ($vehicle !== '' || ($variable !== false && IPS_VariableExists($variable))) {
+                $this->RegisterVariableString('ChargingVehicleId', 'Fahrzeug-ID beim letzten Sitzungsabruf', '', 90);
+                $this->SetValue('ChargingVehicleId', $vehicle);
+            }
         }
         if ($showDetails) {
             $this->publishDeviceDetails($kind, $target, $primary, $snapshot);
